@@ -1,0 +1,128 @@
+# Yaazhmugai: women's clothing store
+
+    frontend/          the shop (React; bundle.js compiles it when the server starts)
+    frontend/admin/    the admin panel, at /admin/
+    backend/           the API: Node + Express, Supabase database and storage
+
+On your computer the frontend runs on port 3000 and the backend on port 5000. The frontend
+passes `/api` and `/uploads` on to the backend, so always open the site on port 3000.
+
+## Try it now
+
+Needs Node.js 22 or newer.
+
+    npm run install:all
+    npm start
+
+- Shop: http://localhost:3000
+- Admin: http://localhost:3000/admin/ (opens the store's sign-in page; use `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `backend/.env`)
+
+`npm start` runs both. To use two terminals instead, run `npm start` inside `backend/` and
+again inside `frontend/`.
+
+`backend/.env` starts with dummy values. While they are there, the store uses a local test
+database and a local photo folder (both in `backend/.data`), payments are simulated, and
+emails are printed in the terminal. Everything else works as it will when live. To start
+over, stop the server and delete `backend/.data`.
+
+Nothing in the local test database is copied to Supabase.
+
+## Go live
+
+1. **Supabase.** Create a project, then fill these in `backend/.env`:
+   - `DATABASE_URL`: Connect > Session pooler > URI, with your database password in it.
+     If the password has symbols such as `@` or `#`, URL-encode them or pick one without.
+   - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`: Project settings > API keys. Use the
+     secret (service role) key. It must never be put in `frontend/`.
+   - `ADMIN_EMAIL` and a strong `ADMIN_PASSWORD` (10 characters or more).
+2. Run `npm run setup`. It creates the tables, the public photo bucket and the admin account.
+3. To start with the 24 sample products, run `npm run seed`. They come with
+   made-up stock of 5 each, so correct or archive them before you open.
+4. **Razorpay.** Add `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` (test keys first). In the
+   Razorpay dashboard add a webhook to `https://your-site/api/webhooks/razorpay` for
+   `payment.authorized`, `payment.captured`, `payment.failed`, `order.paid`, `refund.created`,
+   `refund.processed` and `refund.failed`, and put its secret in `RAZORPAY_WEBHOOK_SECRET`. The Payments
+   page in the admin panel shows whether messages are arriving. Razorpay can only reach a public https address.
+5. **Email.** Add the `SMTP_` values and `MAIL_FROM`. Password resets and email codes need this, so set it before going live.
+6. On your host, set `NODE_ENV=production`, `SITE_URL` to your https address and
+   `TRUST_PROXY=1`, then run `npm run start:live`. That one
+   server serves the API, the shop and the admin panel. It refuses to start if Supabase isn't set up.
+
+The "Today" page in the admin panel lists whatever is still on a dummy value.
+
+## What the admin panel does
+
+- **Products:** details, price, MRP, colours, sizes, lengths, feeding zips, draft or on sale
+- **Photos:** upload, reorder, tie to a colour, delete. Resized and converted to WebP for you
+- **Stock:** a count for every colour, size, length and zip, with a history of changes
+- **Orders:** send the pieces in one or more parcels, each with its own tracking, cancel some or all of them, take pieces back, refund
+- **Payments:** money in, failed attempts, refunds, cash on delivery still to collect, payments that need a look, and the Razorpay connection
+- **Activity:** who changed what, and when
+- **Also:** coupons, categories, occasions, customers, reviews, testimonials, delivery fees, home page text
+
+## Policy pages
+
+`/about`, `/contact`, `/privacy-policy`, `/terms`, `/shipping-policy` and `/refund-policy` are real
+addresses you can give to Razorpay. The words are in `frontend/js/policies.js`, shared by the shop and the
+backend. Fees, return days and business details in them come from Settings in the admin panel. Change
+`POLICIES_UPDATED` in that file when you change the wording. Delivery times are there too (`DELIVERY`),
+for the whole shop.
+
+## How it behaves
+
+- Stock is taken when an order is placed. Unpaid online orders hold it for 30 minutes.
+- Prices, fees, coupons and stock are always checked on the server.
+- Every payment and refund has its own record. Razorpay's answer decides, never the browser's.
+- Every minute the backend asks Razorpay about unpaid orders and unfinished refunds, so a payment still counts if
+  the shopper closes the page or a message is lost. Cancelled unpaid orders are watched for four days, because banks can approve late.
+- Money that arrives twice, in the wrong amount or after a cancellation is never lost: it shows under "Needs your attention".
+- A refund can't be sent twice, or for more than was paid.
+- Cancelling a paid order, or some of its pieces, sends that money back through Razorpay straight away. If Razorpay refuses or can't be reached, the
+  minute check tries again five times over about two days, then emails `ORDER_ALERT_EMAIL`. Returns are refunded by an admin, after
+  the pieces are checked. The switch is in Settings, and orders cancelled before this existed are never refunded by themselves.
+- A shopper can have up to 4 unpaid online orders at once.
+- After 10 wrong passwords an account's sign-in waits 15 minutes.
+- An order can go out in several parcels. Each has its own pieces, courier and tracking, and is marked delivered by itself. Until
+  everything has left, the order is "Part shipped". Delivery is charged once, however many parcels there are.
+- Cash on delivery is split between the parcels: fees go with the first, and together they come to exactly what is owed. A parcel
+  that comes back undelivered is not counted as paid, and its pieces can be sent again or cancelled.
+- Shoppers can cancel single pieces until the order is packed. The store can cancel any piece that hasn't been sent.
+- Shoppers can return single pieces. The days to return count from the day that piece's own parcel was delivered. You approve or
+  decline, then mark the pieces as received and choose which can be sold again, and whether to refund or send the same piece again.
+- A piece is refunded at what was really paid for it, with its share of the coupon taken off. Fees go back only when the whole
+  order is cancelled, or when the fault was the store's. The refunds of an order never come to more than was paid.
+- With 0 days for returns, shoppers can still report a damaged or wrong piece for 2 days after delivery.
+- Cancelled pieces go back in stock unless you untick the box.
+- Reviews can only be written after delivery, and appear once you publish them.
+- The foot of the home page shows the testimonials you add in the admin panel, then published reviews. The local test store shows sample text there until you add one; a store using Supabase shows nothing instead.
+- A shopper can download a PDF invoice for any confirmed order, from My orders or the order's page. It is made when they ask. The seller details on it
+  come from Settings. It doesn't split out GST, so ask your accountant before using it as a tax invoice.
+- Guests can check out, and follow their order from the email link or "Track an order".
+- A customer is an email address. Orders placed as a guest move into the account made with the same email:
+  at once for orders placed in that browser, and for the rest after the shopper enters the 6-digit code sent to them.
+- A mobile number belongs to one email, and an email can have up to 10 numbers. An admin can free a number on the customer's page.
+  The number of someone receiving a parcel for the buyer isn't linked to anyone.
+- Until SMTP is set, guest orders join the account at sign-in without the code, because no code can be emailed. The code is also shown on the page and in the backend window (none of this when NODE_ENV is production).
+
+## Backend layout
+
+    server.js              starts the API (and, when live, serves the shop too)
+    db/migrations/         the database tables (add new files, don't edit old ones; new ones run when the backend starts)
+    src/orders.js          orders: pricing, placing, parcels, cancelling and returns
+    src/invoice.js         the PDF invoice
+    src/payments.js        payments, refunds and messages from Razorpay
+    src/razorpay.js        the calls to Razorpay
+    src/jobs.js            the checks that run every minute
+    src/activity.js        wording for the admin activity list
+    src/catalogue.js       products, colours, stock, settings
+    src/storage.js         photos: Supabase Storage or the local folder
+    src/routes/shop.js     API for the shop
+    src/routes/admin.js    API for the admin panel (payments.js: its Payments page)
+    test/                  `npm test` (uses a throwaway database, never your real one)
+    scripts/               setup, seed, and `npm run admin` to reset the admin password
+
+## Design
+
+Ivory, kumkum maroon, turmeric and warm ink, with Tenor Sans for headings and Instrument
+Sans for everything else. Pictures sit in evenly spaced 3:4 frames. The original theme is
+kept in `frontend/.old-theme/`.

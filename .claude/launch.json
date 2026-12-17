@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {"name":"yaazhmugai","runtimeExecutable":"npm","runtimeArgs":["start"],"port":3000},
+    {"name":"backend","runtimeExecutable":"npm","runtimeArgs":["--prefix","backend","start"],"port":5000}
+  ]
+}
