@@ -13,7 +13,7 @@ if (problems.length) {
 }
 
 // Check the port before opening the local database, which only one program may use at a time
-await new Promise(resolve => {
+if (!live.db) await new Promise(resolve => {
   const probe = net.createServer().once("error", err => {
     console.error(err.code === "EADDRINUSE" ? `\n  Port ${config.port} is already in use. Is the backend already running?\n` : err);
     process.exit(1);

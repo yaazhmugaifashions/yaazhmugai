@@ -48,6 +48,13 @@ Nothing in the local test database is copied to Supabase.
    `TRUST_PROXY=1`, then run `npm run start:live`. That one
    server serves the API, the shop and the admin panel. It refuses to start if Supabase isn't set up.
 
+### On Hostinger's Node.js hosting
+
+Root directory `/` (not `backend`, which needs the `frontend` folder next to it), framework Other, build command
+`build`, package manager npm, entry file `server.js`, Node 22. Don't add `PORT`: Hostinger gives its own.
+Hostinger stops an app nobody is visiting, and the minute check for payments and refunds stops with it. Add a cron
+job in hPanel that runs `curl -s https://your-backend/api/health` every 5 minutes to keep it going.
+
 ### With the shop on Vercel instead
 
 The backend still needs a host that runs all the time (step 6), because it checks payments and sends refunds

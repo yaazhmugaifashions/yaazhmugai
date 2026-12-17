@@ -3,8 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "description": "Yaazhmugai online store: storefront, admin panel and API.",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "install:all": "npm --prefix backend install && npm --prefix frontend install",
+    "build": "npm run install:all",
     "start": "node start.js",
     "dev": "node start.js dev",
     "start:live": "npm --prefix backend start",
