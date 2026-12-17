@@ -86,6 +86,9 @@ test("admin routes are closed to guests and customers", async () => {
 
 test("writes from another website are refused", async () => {
   assert.equal((await client()("POST", "/api/subscribe", { email: "x@example.com" }, { origin: "https://evil.example" })).status, 403);
+  assert.equal((await client()("POST", "/api/subscribe", { email: "x@example.com" }, { origin: "null" })).status, 403);
+  // passed on by another host: the page's address is the shop's, not the one this request came to
+  assert.equal((await client()("POST", "/api/subscribe", { email: "x@example.com" }, { origin: "http://localhost:3000" })).status, 200);
 });
 
 test("a guest can order cash on delivery, and only they can see it", async () => {

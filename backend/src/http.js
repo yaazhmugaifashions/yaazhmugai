@@ -1,6 +1,7 @@
 /* Errors, validation and cookies */
 
 import crypto from "node:crypto";
+import { config } from "./config.js";
 
 export class HttpError extends Error {
   constructor(status, message, extra = {}) { super(message); this.status = status; this.extra = extra; }
@@ -28,14 +29,16 @@ export function readCookie(req, name) {
   return null;
 }
 
-/* Refuse writes sent by other websites on a signed-in visitor's behalf */
+/* Refuse writes sent by other websites on a signed-in visitor's behalf. The shop's own address
+   counts even when the request was passed on by another host, such as Vercel. */
+const SHOP = config.siteUrl.replace(/^https?:\/\//i, "").toLowerCase();
 export function sameOrigin(req, res, next) {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
   const origin = req.headers.origin;
   if (origin) {
     let host = null;
     try { host = new URL(origin).host; } catch { /* "null" or malformed */ }
-    if (host !== req.headers.host) throw new HttpError(403, "Request blocked");
+    if (!host || ![req.headers.host, SHOP].includes(host)) throw new HttpError(403, "Request blocked");
   }
   next();
 }

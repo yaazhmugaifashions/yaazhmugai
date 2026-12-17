@@ -16,7 +16,8 @@ const SITES = {
 const REACT = ["react/umd/react.production.min.js", "react-dom/umd/react-dom.production.min.js"].map(f => path.join(ROOT, "node_modules", f));
 
 const made = new Map();
-/* Returns { code, etag } for a path in SITES, or null for any other path */
+/* Returns { code, etag } for a path in SITES, or null for any other path.
+   If a file has a mistake, error says where and the code shows it on the page. */
 async function bundle(url) {
   if (!SITES[url]) return null;
   const files = SITES[url].map(f => path.join(ROOT, f));
@@ -31,19 +32,19 @@ async function bundle(url) {
 async function build(files) {
   const read = list => Promise.all(list.map(f => fs.promises.readFile(f, "utf8")));
   const sources = await read(files);
-  let app;
+  let app, error;
   try { app = (await esbuild.transform(sources.join("\n"), { loader: "jsx", format: "iife", target: "es2020", minify: true, charset: "utf8" })).code; }
   catch (e) {
     // name the file and line, not the line in the joined text
     const at = e.errors && e.errors[0] && e.errors[0].location;
     let line = at ? at.line : 0, i = 0;
     while (at && i < sources.length - 1 && line > sources[i].split("\n").length) line -= sources[i++].split("\n").length;
-    const message = at ? `${path.relative(ROOT, files[i])}:${line}: ${e.errors[0].text}` : e.message;
-    console.error("  Could not build the page script:", message);
-    app = `document.body.textContent = ${JSON.stringify("Could not build the page. " + message)};`;
+    error = at ? `${path.relative(ROOT, files[i])}:${line}: ${e.errors[0].text}` : e.message;
+    console.error("  Could not build the page script:", error);
+    app = `document.body.textContent = ${JSON.stringify("Could not build the page. " + error)};`;
   }
   const code = [...await read(REACT), app].join("\n");
-  return { code, etag: `"${crypto.createHash("sha1").update(code).digest("base64url")}"` };
+  return { code, etag: `"${crypto.createHash("sha1").update(code).digest("base64url")}"`, error };
 }
 
 module.exports = { bundle, SITES };

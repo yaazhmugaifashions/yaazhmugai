@@ -19,7 +19,7 @@ const ROOT = __dirname;
 const PAGES = require("./js/policies").storePages({}).map(p => "/" + p.slug); // the backend fills these in
 const PORT = Number(process.env.PORT) || 3000;
 const BACKEND = new URL(process.env.BACKEND_URL || "http://localhost:5000");
-const PRIVATE = ["server.js", "bundle.js", "node_modules", "package.json", "package-lock.json"];
+const PRIVATE = ["server.js", "bundle.js", "build.js", "node_modules", "package.json", "package-lock.json"];
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",

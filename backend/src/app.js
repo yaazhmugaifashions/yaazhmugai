@@ -70,7 +70,7 @@ export function createApp() {
       const { code, etag } = await bundle(req.path);
       res.set({ ETag: etag, "Cache-Control": "no-cache" }).type("js").send(code);
     });
-    app.use(["/server.js", "/bundle.js", "/node_modules", "/package.json", "/package-lock.json"], (req, res) => res.status(404).type("text").send("Not found"));
+    app.use(["/server.js", "/bundle.js", "/build.js", "/node_modules", "/package.json", "/package-lock.json"], (req, res) => res.status(404).type("text").send("Not found"));
     app.use(express.static(FRONTEND_DIR, { setHeaders: res => res.set("Cache-Control", "no-cache") }));
   } else app.get("/", (req, res) => res.type("text").send(`This is the Yaazhmugai backend. The shop is at ${config.siteUrl}`));
   app.use((req, res) => res.status(404).type("text").send("Not found"));

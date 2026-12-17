@@ -48,6 +48,17 @@ Nothing in the local test database is copied to Supabase.
    `TRUST_PROXY=1`, then run `npm run start:live`. That one
    server serves the API, the shop and the admin panel. It refuses to start if Supabase isn't set up.
 
+### With the shop on Vercel instead
+
+The backend still needs a host that runs all the time (step 6), because it checks payments and sends refunds
+every minute. Its root directory is this whole folder, not `backend`. Then, in Vercel:
+
+- **Root Directory:** `frontend`. **Framework Preset:** Other. **Build Command:** `npm run build`. Leave the rest as it is.
+- **Environment variable:** `BACKEND_URL`, the backend's https address. Deploy again after changing it.
+
+On the backend, set `SITE_URL` to the shop's address on Vercel (sign-in and orders are refused from any other) and
+`TRUST_PROXY=2`, because visitors now come through Vercel as well. Nothing secret goes in Vercel.
+
 The "Today" page in the admin panel lists whatever is still on a dummy value.
 
 ## What the admin panel does
