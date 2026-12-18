@@ -22,7 +22,7 @@ export const config = {
   siteUrl: (env.SITE_URL || "http://localhost:3000").replace(/\/+$/, ""),
   // 0 still trusts this computer, because frontend/server.js passes requests on from here
   trustProxy: Number(env.TRUST_PROXY) || "loopback",
-  dataDir: path.join(BACKEND_DIR, ".data"),
+  dataDir: env.DATA_DIR ? path.resolve(env.DATA_DIR) : path.join(BACKEND_DIR, ".data"), // the local test database and photos
   databaseUrl: real(env.DATABASE_URL),
   storage: {
     url: real(env.SUPABASE_URL),
@@ -32,7 +32,7 @@ export const config = {
   admin: { email: (env.ADMIN_EMAIL || "").trim().toLowerCase(), password: env.ADMIN_PASSWORD || "", passwordIsDummy: !real(env.ADMIN_PASSWORD) },
   razorpay: { keyId: real(env.RAZORPAY_KEY_ID), keySecret: real(env.RAZORPAY_KEY_SECRET), webhookSecret: real(env.RAZORPAY_WEBHOOK_SECRET) },
   smtp: { host: real(env.SMTP_HOST), port: Number(env.SMTP_PORT) || 587, user: real(env.SMTP_USER), pass: real(env.SMTP_PASS) },
-  mailFrom: real(env.MAIL_FROM) || "Yaazhmugai <orders@localhost>",
+  mailFrom: real(env.MAIL_FROM) || "YaazhMugai <orders@localhost>",
   orderAlertEmail: real(env.ORDER_ALERT_EMAIL),
 };
 

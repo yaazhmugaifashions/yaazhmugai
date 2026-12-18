@@ -278,7 +278,7 @@ async function payWithRazorpay(order, p) {
   await loadRazorpay();
   return new Promise((ok, fail) => {
     const rz = new window.Razorpay({
-      key: p.key, order_id: p.orderId, amount: p.amount, currency: "INR", name: "Yaazhmugai", description: "Order " + order.id,
+      key: p.key, order_id: p.orderId, amount: p.amount, currency: "INR", name: "YaazhMugai", description: "Order " + order.id,
       prefill: { name: p.name, email: p.email, contact: "+91" + p.phone }, theme: { color: "#5b1a25" }, timeout: p.timeout,
       handler: r => api("POST", `/orders/${order.id}/pay/confirm`, { paymentId: r.razorpay_payment_id, signature: r.razorpay_signature }, order.token).then(ok, fail),
       modal: { ondismiss: () => api("POST", `/orders/${order.id}/pay/check`, {}, order.token).then(ok, () => ok(null)) },

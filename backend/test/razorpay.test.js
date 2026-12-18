@@ -73,7 +73,7 @@ before(async () => {
   server = createApp().listen(0);
   await new Promise(r => server.once("listening", r));
   base = `http://localhost:${server.address().port}`;
-  piece = (await send("GET", "/api/store")).body.products.find(p => p.slug === "dusk-silk-saree");
+  piece = (await send("GET", "/api/store")).body.products.find(p => p.slug === "dusk-silk-co-ord");
   cookie = (await send("POST", "/api/auth/login", { email: "owner@example.com", password: "a-test-password" })).cookie.split(";")[0];
 });
 after(async () => { server.closeAllConnections(); server.close(); await disconnect(); });
@@ -344,7 +344,7 @@ test("the admin Payments page adds up, and only admins see it", async () => {
   assert.doesNotMatch(JSON.stringify(link), /key-secret|hook-secret/);
   const log = (await admin("GET", "/activity")).body.list.map(x => x.action).join("\n");
   assert.match(log, /Signed in/);
-  assert.match(log, /Refunded ₹490 on YM\d+ through Razorpay/);
+  assert.match(log, /Refunded ₹490 on YM\w+ through Razorpay/);
 });
 
 /* ---------------- Cancelling, with refunds that send themselves ---------------- */

@@ -34,12 +34,17 @@ export async function findCoupon(q, code, who, { lock = false } = {}) {
   return c;
 }
 
+/* The same check when a code is tried in the bag and when the order is placed */
+export function checkMinimum(coupon, subtotal) {
+  if (subtotal < coupon.min_subtotal) throw bad(`${coupon.code} needs an order of ₹${coupon.min_subtotal.toLocaleString("en-IN")} or more`, { code: "coupon" });
+}
+
 /* ---------------- Pricing (the storefront shows the same sums; this one counts) ---------------- */
 
 export function priceOrder({ subtotal, coupon, speed, payment, settings: s }) {
   let discount = 0;
   if (coupon) {
-    if (subtotal < coupon.min_subtotal) throw bad(`${coupon.code} needs an order of ₹${coupon.min_subtotal.toLocaleString("en-IN")} or more`, { code: "coupon" });
+    checkMinimum(coupon, subtotal);
     discount = Math.min(subtotal, coupon.type === "pct" ? Math.round(subtotal * coupon.value / 100) : coupon.value);
   }
   const shipping = subtotal >= s.freeShippingAt ? 0 : s.shippingFee;
@@ -174,6 +179,17 @@ export function publicOrder(o, settings) {
     totals: { subtotal: o.subtotal, discount: o.discount, shipping: o.shipping + o.express_fee + o.cod_fee, total: o.total, payable: o.payable },
   };
 }
+
+/* For someone who only knows the order number and the email: where the order is, and nothing that
+   says who or where the buyer is, what was paid, or that lets them change anything. */
+export const trackedOrder = o => ({
+  id: o.number, date: o.created_at, status: o.status,
+  items: o.items.map(i => ({
+    line: i.id, id: i.product_id, colorId: i.color_id, name: i.name, color: i.color, size: i.size, length: i.length || null, feeding: i.feeding || null,
+    qty: i.qty, cancelled: i.cancelled, returned: i.returned, replaced: i.replaced, toSend: i.toSend,
+  })),
+  parcels: o.parcels.map(({ id, no, status, courier, trackingNumber, trackingUrl, shippedAt, deliveredAt, items }) => ({ id, no, status, courier, trackingNumber, trackingUrl, shippedAt, deliveredAt, items })),
+});
 
 /* ---------------- Working out where an order stands ---------------- */
 

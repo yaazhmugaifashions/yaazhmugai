@@ -35,13 +35,13 @@ function client() {
 }
 
 const ADDRESS = { name: "Anu Kumar", phone: "9876543210", line1: "12 Mill Road", line2: "", city: "Coimbatore", state: "Tamil Nadu", pin: "641001", label: "Home" };
-const saree = () => store.products.find(p => p.slug === "dusk-silk-saree"); // 6490, one size
+const silk = () => store.products.find(p => p.slug === "dusk-silk-co-ord"); // 6490, one size
 const kurti = () => store.products.find(p => p.slug === "dot-dobby-kurti"); // 899
 const line = (p, over = {}) => ({ id: p.id, colorId: p.colors[0].id, size: p.sizes[0], length: p.lengths?.[0] ?? null, feeding: p.feeding ? "none" : null, qty: 1, ...over });
 /* a different buyer's number for each email */
 const phones = new Map();
 const phoneFor = email => { if (!phones.has(email)) phones.set(email, String(9000000001 + phones.size)); return phones.get(email); };
-const orderBody = (over = {}) => ({ clientKey: crypto.randomUUID(), email: "anu@example.com", phone: phoneFor(over.email || "anu@example.com"), address: ADDRESS, gift: "", speed: "standard", payment: "cod", coupon: null, items: [line(saree())], expectedTotal: 6490 + 49, ...over });
+const orderBody = (over = {}) => ({ clientKey: crypto.randomUUID(), email: "anu@example.com", phone: phoneFor(over.email || "anu@example.com"), address: ADDRESS, gift: "", speed: "standard", payment: "cod", coupon: null, items: [line(silk())], expectedTotal: 6490 + 49, ...over });
 const stockOf = async (p, i = 0) => (await query("select stock from product_variants where product_id = $1 order by id", [p.id]))[i].stock;
 const track = o => ({ "x-order-token": o.token });
 
@@ -69,6 +69,7 @@ test("the catalogue has stock, colours and no private settings", () => {
   const maxi = store.products.find(p => p.slug === "polka-mulmul-maxi");
   assert.equal(Object.keys(maxi.stock).length, 3 * 6 * 5 * 3);
   assert.equal(store.occasions[0].looks[0], maxi.id);
+  assert.deepEqual(store.categories.map(c => c.id), ["maxi-dresses", "salwar-sets", "kurtis", "co-ords"]);
 });
 
 test("running the migrations and seed again changes nothing", async () => {
@@ -92,37 +93,38 @@ test("writes from another website are refused", async () => {
 });
 
 test("a guest can order cash on delivery, and only they can see it", async () => {
-  const before = await stockOf(saree());
+  const before = await stockOf(silk());
   const guest = client();
   const { status, body: o } = await guest("POST", "/api/orders", orderBody());
   assert.equal(status, 201, JSON.stringify(o));
   assert.equal(o.status, "confirmed");
   assert.equal(o.totals.total, 6539);
-  assert.equal(await stockOf(saree()), before - 1);
+  assert.equal(await stockOf(silk()), before - 1);
   assert.ok(outbox.some(m => m.to === "anu@example.com" && m.subject.includes(o.id)));
 
   assert.equal((await client()("GET", `/api/orders/${o.id}`)).status, 404);
   assert.equal((await client()("GET", `/api/orders/${o.id}`, null, { "x-order-token": "wrong" })).status, 404);
   assert.equal((await client()("GET", `/api/orders/${o.id}`, null, track(o))).status, 200);
   assert.equal((await client()("POST", "/api/orders/track", { number: o.id, email: "other@example.com" })).status, 404);
-  assert.equal((await client()("POST", "/api/orders/track", { number: o.id.toLowerCase(), email: "ANU@example.com" })).body.token, o.token);
+  const found = await client()("POST", "/api/orders/track", { number: `#${o.id.toLowerCase()}`, email: "ANU@example.com" });
+  assert.deepEqual([found.status, found.body.id, found.body.status, found.body.mine], [200, o.id, "confirmed", false]);
 
   const cancelled = await guest("POST", `/api/orders/${o.id}/cancel`, { reason: "Ordered by mistake" }, track(o));
   assert.deepEqual([cancelled.body.cancelReason, cancelled.body.refunds], ["Ordered by mistake", []]);
   assert.match(outbox.find(m => m.subject === `Your order ${o.id} was cancelled`).text, /nothing to refund/);
   assert.equal(cancelled.body.status, "cancelled");
   assert.equal(cancelled.body.paymentStatus, "unpaid");
-  assert.equal(await stockOf(saree()), before);
+  assert.equal(await stockOf(silk()), before);
   assert.equal((await guest("POST", `/api/orders/${o.id}/cancel`, null, track(o))).status, 409);
-  assert.equal(await stockOf(saree()), before, "cancelling twice must not add stock twice");
+  assert.equal(await stockOf(silk()), before, "cancelling twice must not add stock twice");
 });
 
 test("the server sets prices, not the browser", async () => {
   const r = await client()("POST", "/api/orders", orderBody({ expectedTotal: 1 }));
   assert.equal(r.status, 409);
   assert.equal(r.body.code, "price");
-  assert.equal((await client()("POST", "/api/orders", orderBody({ items: [line(saree(), { size: "XXXL" })] }))).status, 409);
-  assert.equal((await client()("POST", "/api/orders", orderBody({ items: [line(saree(), { qty: -2 })] }))).status, 400);
+  assert.equal((await client()("POST", "/api/orders", orderBody({ items: [line(silk(), { size: "XXXL" })] }))).status, 409);
+  assert.equal((await client()("POST", "/api/orders", orderBody({ items: [line(silk(), { qty: -2 })] }))).status, 400);
 });
 
 test("an invoice can be downloaded for a confirmed order, only by its buyer", async () => {
@@ -177,13 +179,19 @@ test("coupons: first order only, minimum spend, and release on cancel", async ()
   const small = await c("POST", "/api/orders", orderBody({ items: [line(kurti())], coupon: "FESTIVE400", expectedTotal: 647 }));
   assert.match(small.body.error, /3,500/);
   assert.equal((await c("POST", "/api/coupons/check", { code: "NOPE" })).status, 400);
+  // trying a code in the bag follows the same minimum as the order
+  const tryIt = items => c("POST", "/api/coupons/check", { code: "FESTIVE400", items });
+  assert.match((await tryIt([{ id: kurti().id, qty: 1 }])).body.error, /needs an order of ₹3,500 or more/);
+  assert.equal((await tryIt(undefined)).status, 400);
+  assert.equal((await tryIt([{ id: "not-real", qty: 10 }])).status, 400);
+  assert.equal((await tryIt([{ id: kurti().id, qty: 4 }])).body.code, "FESTIVE400");
 });
 
 test("online payment: hold, pay, cancel, refund", async () => {
-  const c = client(), before = await stockOf(saree());
+  const c = client(), before = await stockOf(silk());
   const { body: o } = await c("POST", "/api/orders", orderBody({ payment: "online", expectedTotal: 6490 }));
   assert.equal(o.status, "pending");
-  assert.equal(await stockOf(saree()), before - 1);
+  assert.equal(await stockOf(silk()), before - 1);
   assert.equal((await c("POST", `/api/orders/${o.id}/pay`, null, track(o))).body.mode, "test");
   assert.equal((await client()("POST", `/api/orders/${o.id}/pay/test`)).status, 404);
   const paid = await c("POST", `/api/orders/${o.id}/pay/test`, null, track(o));
@@ -197,13 +205,13 @@ test("online payment: hold, pay, cancel, refund", async () => {
 });
 
 test("unpaid orders let go of their stock, and a late payment becomes a refund", async () => {
-  const c = client(), before = await stockOf(saree());
+  const c = client(), before = await stockOf(silk());
   const { body: o } = await c("POST", "/api/orders", orderBody({ payment: "online", expectedTotal: 6490 }));
   await releaseUnpaid();
-  assert.equal(await stockOf(saree()), before - 1, "still inside its 30 minutes");
+  assert.equal(await stockOf(silk()), before - 1, "still inside its 30 minutes");
   await query("update orders set expires_at = now() - interval '1 minute' where number = $1", [o.id]);
   await releaseUnpaid();
-  assert.equal(await stockOf(saree()), before);
+  assert.equal(await stockOf(silk()), before);
   const late = await c("POST", `/api/orders/${o.id}/pay/test`, null, track(o));
   assert.equal(late.body.status, "cancelled");
   assert.equal(late.body.paymentStatus, "refund_due");
@@ -225,8 +233,8 @@ test("accounts: addresses, wishlist, password reset", async () => {
   const left = await c("DELETE", `/api/me/addresses/${two.body[0].id}`);
   assert.equal(left.body[0].isDefault, true);
 
-  assert.deepEqual((await c("POST", "/api/me/wishlist", { add: [saree().id, "not-real"] })).body, [saree().id]);
-  assert.deepEqual((await c("POST", "/api/me/wishlist", { remove: [saree().id] })).body, []);
+  assert.deepEqual((await c("POST", "/api/me/wishlist", { add: [silk().id, "not-real"] })).body, [silk().id]);
+  assert.deepEqual((await c("POST", "/api/me/wishlist", { remove: [silk().id] })).body, []);
 
   assert.equal((await c("POST", "/api/auth/forgot", { email: "mala@example.com" })).status, 200);
   const token = outbox.at(-1).text.match(/token=(\S+)/)[1];
@@ -240,10 +248,10 @@ test("accounts: addresses, wishlist, password reset", async () => {
 test("admin moves an order to delivered; then it can be reviewed and returned", async () => {
   const c = client();
   await c("POST", "/api/auth/signup", { name: "Devi R", email: "devi@example.com", password: "long-enough" });
-  const before = await stockOf(saree());
+  const before = await stockOf(silk());
   const { body: o } = await c("POST", "/api/orders", orderBody({ email: "devi@example.com" }));
   const review = { rating: 5, title: "Lovely", body: "Soft and the colour is rich." };
-  assert.equal((await c("POST", `/api/products/${saree().id}/reviews`, review)).status, 403);
+  assert.equal((await c("POST", `/api/products/${silk().id}/reviews`, review)).status, 403);
 
   const go = (path, body) => admin("POST", `/api/admin/orders/${o.id}${path}`, body);
   assert.equal((await go("/status", { status: "delivered" })).status, 400, "only a parcel can be delivered");
@@ -256,12 +264,12 @@ test("admin moves an order to delivered; then it can be reviewed and returned", 
   const done = await go(`/parcels/${sent.body.parcels[0].id}/status`, { status: "delivered" });
   assert.equal(done.body.payment_status, "paid", "cash collected");
 
-  assert.equal((await c("POST", `/api/products/${saree().id}/reviews`, review)).status, 201);
-  assert.equal((await c("GET", `/api/products/${saree().id}/reviews`)).body.list.length, 0, "waits for approval");
+  assert.equal((await c("POST", `/api/products/${silk().id}/reviews`, review)).status, 201);
+  assert.equal((await c("GET", `/api/products/${silk().id}/reviews`)).body.list.length, 0, "waits for approval");
   const [r] = (await admin("GET", "/api/admin/reviews")).body;
   await admin("PUT", `/api/admin/reviews/${r.id}`, { status: "published" });
-  assert.equal((await client()("GET", `/api/products/${saree().id}/reviews`)).body.list[0].name, "Devi");
-  assert.equal((await client()("GET", "/api/store")).body.products.find(p => p.id === saree().id).rating, 5);
+  assert.equal((await client()("GET", `/api/products/${silk().id}/reviews`)).body.list[0].name, "Devi");
+  assert.equal((await client()("GET", "/api/store")).body.products.find(p => p.id === silk().id).rating, 5);
 
   assert.equal((await c("GET", "/api/me")).body.orders[0].canReturn, true);
   const asked = await c("POST", `/api/orders/${o.id}/returns`, { items: [{ id: o.items[0].line, qty: 1 }], kind: "other", details: "Colour isn't for me" });
@@ -270,12 +278,12 @@ test("admin moves an order to delivered; then it can be reviewed and returned", 
   const back = await go(`/returns/${asked.body.returns[0].id}/receive`, { items: [{ id: o.items[0].line, qty: 1, putBack: 1 }], amount: 6490 });
   assert.equal(back.body.status, "returned", JSON.stringify(back.body));
   assert.equal(back.body.payment_status, "refund_due");
-  assert.equal(await stockOf(saree()), before);
+  assert.equal(await stockOf(silk()), before);
 });
 
 test("admin creates a product, adds a photo and stock, and it sells", async () => {
   const draft = {
-    name: "Test Kurti", category: "short-kurtis", edit: "work", hue: "blue", fabric: "Cotton", price: 500, mrp: 700, description: "", details: [], care: "", tags: ["new"],
+    name: "Test Kurti", category: "kurtis", edit: "everyday", hue: "blue", fabric: "Cotton", price: 500, mrp: 700, description: "", details: [], care: "", tags: ["new"],
     sizes: ["L", "S"], lengths: [], feeding: false, model: "", days: 3, pattern: "plain", status: "draft", position: 0, colors: [{ name: "Blue", hex: "#3344aa", accent: "#ffffff" }],
   };
   assert.equal((await admin("POST", "/api/admin/products", { ...draft, mrp: 400 })).status, 400);
@@ -349,10 +357,11 @@ test("admin settings, coupons and lists work", async () => {
   assert.equal((await admin("PUT", "/api/admin/coupons/DIWALI20", { ...coupon, endsAt: "2020-01-01" })).status, 200);
   assert.match((await client()("POST", "/api/coupons/check", { code: "diwali20" })).body.error, /expired/);
 
-  assert.equal((await admin("DELETE", "/api/admin/categories/sarees")).status, 409);
+  assert.equal((await admin("DELETE", "/api/admin/categories/co-ords")).status, 409);
   assert.equal((await admin("POST", "/api/admin/categories", { name: "Night wear", singular: "nightie", drawing: "dress" })).status, 201);
+  assert.ok((await admin("GET", "/api/admin/options")).body.categories.some(c => c.id === "night-wear"), "the admin panel lists it");
   assert.equal((await admin("DELETE", "/api/admin/categories/night-wear")).status, 200);
-  for (const p of ["/dashboard", "/dashboard?days=90", "/counts", "/search?q=anu", "/customers", "/customers?kind=guest&sort=spent&q=anu", "/customers/anu@example.com", "/orders.csv", "/customers.csv", "/subscribers.csv", "/products", `/products/${saree().id}/movements`, "/orders?q=anu&page=0"]) {
+  for (const p of ["/dashboard", "/dashboard?days=90", "/counts", "/search?q=anu", "/customers", "/customers?kind=guest&sort=spent&q=anu", "/customers/anu@example.com", "/orders.csv", "/customers.csv", "/subscribers.csv", "/products", `/products/${silk().id}/movements`, "/orders?q=anu&page=0"]) {
     const r = await admin("GET", "/api/admin" + p);
     assert.equal(r.status, 200, p + JSON.stringify(r.body));
   }
@@ -363,7 +372,7 @@ test("testimonials: samples in a test store, then the shop's own", async () => {
   const shown = async () => (await client()("GET", "/api/testimonials")).body;
   const before = await shown();
   assert.ok(before.every(t => !t.sample) || before.every(t => t.sample), "samples never mix with real ones");
-  const t = { name: "Meena", place: "Salem", quote: "The cotton is soft and it fits just right.", productId: saree().id };
+  const t = { name: "Meena", place: "Salem", quote: "The cotton is soft and it fits just right.", productId: silk().id };
   assert.equal((await client()("POST", "/api/admin/testimonials", t)).status, 401);
   assert.equal((await admin("POST", "/api/admin/testimonials", { ...t, quote: "Nice" })).status, 400);
   assert.equal((await admin("POST", "/api/admin/testimonials", t)).status, 201);
@@ -393,7 +402,7 @@ test("private files aren't served", async () => {
 });
 
 test("guest orders join the account with the same email, once the email is proven", async () => {
-  await query("update product_variants set stock = 50 where product_id = $1", [saree().id]); // enough for the rest of the tests
+  await query("update product_variants set stock = 50 where product_id = $1", [silk().id]); // enough for the rest of the tests
   const email = "guest@example.com", guest = client();
   const { body: one } = await guest("POST", "/api/orders", orderBody({ email, phone: "9100000001" }));
   const { body: two } = await client()("POST", "/api/orders", orderBody({ email, phone: "9100000002" }));

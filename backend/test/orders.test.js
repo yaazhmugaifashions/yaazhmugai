@@ -13,7 +13,7 @@ const { createApp } = await import("../src/app.js");
 const { outbox } = await import("../src/mail.js");
 const { shareDiscount, worth } = await import("../src/orders.js");
 
-let server, base, cookie, saree, kurti, buyers = 0;
+let server, base, cookie, silk, kurti, buyers = 0;
 const send = async (method, path, body, headers = {}) => {
   const res = await fetch(base + path, { method, headers: { "Content-Type": "application/json", ...headers }, body: body && JSON.stringify(body) });
   return { status: res.status, body: await res.json(), cookie: res.headers.get("set-cookie") };
@@ -34,10 +34,10 @@ const settings = async over => { const { settings: s } = await admin("GET", "/op
 const lastMail = o => outbox.filter(m => m.to === o.email).at(-1);
 const days = (o, n) => query("update shipments set delivered_at = delivered_at - make_interval(days => $2) where order_id = (select id from orders where number = $1)", [o.id, n]);
 
-/* 2 sarees at 6490 and 3 kurtis at 899 (15,677), unless told otherwise */
+/* 2 co-ords at 6490 and 3 kurtis at 899 (15,677), unless told otherwise */
 async function place({ payment = "online", coupon = null, qty = [2, 3], speed = "standard" } = {}) {
   const line = (p, n) => ({ id: p.id, colorId: p.colors[0].id, size: p.sizes[0], length: p.lengths?.[0] ?? null, feeding: p.feeding ? "none" : null, qty: n });
-  const items = [line(saree, qty[0]), line(kurti, qty[1])].filter(i => i.qty);
+  const items = [line(silk, qty[0]), line(kurti, qty[1])].filter(i => i.qty);
   const subtotal = qty[0] * 6490 + qty[1] * 899;
   const discount = coupon === "FIRSTBUD" ? Math.round(subtotal * 0.15) : coupon === "FESTIVE400" ? 400 : 0;
   const n = ++buyers, email = `b${n}@example.com`;
@@ -63,7 +63,7 @@ before(async () => {
   await new Promise(r => server.once("listening", r));
   base = `http://localhost:${server.address().port}`;
   const { products } = (await send("GET", "/api/store")).body;
-  saree = products.find(p => p.slug === "dusk-silk-saree"); kurti = products.find(p => p.slug === "dot-dobby-kurti");
+  silk = products.find(p => p.slug === "dusk-silk-co-ord"); kurti = products.find(p => p.slug === "dot-dobby-kurti");
   cookie = (await send("POST", "/api/auth/login", { email: "owner@example.com", password: "a-test-password" })).cookie.split(";")[0];
 });
 after(async () => { server.closeAllConnections(); server.close(); await disconnect(); });
@@ -86,10 +86,10 @@ test("one order goes out in two parcels, each with its own tracking, delivery an
   assert.deepEqual([o.status, o.parcels.length, o.canCancelPieces], ["confirmed", 0, true]);
   let f = await ship(o, pieces(o, 1, 2));
   assert.deepEqual([f.status, f.toSend, f.parcels[0].status, f.canEditAddress], ["part_shipped", 2, "shipped", false]);
-  assert.match(lastMail(o).text, /1 x Dusk Silk Saree[\s\S]*2 x Dot Dobby Kurti[\s\S]*2 more pieces will follow/);
+  assert.match(lastMail(o).text, /1 x Dusk Silk Co-ord[\s\S]*2 x Dot Dobby Kurti[\s\S]*2 more pieces will follow/);
   await admin("PUT", `/orders/${o.id}/address`, { ...o.address, city: "Erode" }, 409);
   await shopper(o, "POST", "/cancel", {}, 409);
-  await admin("POST", `/orders/${o.id}/parcels`, { items: pieces(o, 2) }, 409); // only one saree is left
+  await admin("POST", `/orders/${o.id}/parcels`, { items: pieces(o, 2) }, 409); // only one co-ord is left
 
   f = await mark(o, f.parcels[0], "delivered");
   assert.equal(f.status, "part_shipped", "the rest is still to be sent");
@@ -129,7 +129,7 @@ test("single pieces are returned: asked, approved, received in part, and refunde
   assert.match(lastMail(o).text, /Pickup is on Friday/);
   assert.equal((await admin("GET", "/counts")).asked, 0);
 
-  // one saree and only one of the two kurtis came, and the kurti can't be sold again
+  // one co-ord and only one of the two kurtis came, and the kurti can't be sold again
   const goods = worth(f.items[0], 0, 1) + worth(f.items[1], 0, 1);
   await receive(o, r, { items: [{ id: f.items[0].id, qty: 1, putBack: 2 }], amount: 1 }, 400);
   await receive(o, r, { items: [{ id: f.items[0].id, qty: 1, putBack: 1 }], amount: 99999 }, 400);
@@ -169,7 +169,7 @@ test("cash on delivery: each parcel collects its own share, and together they co
   f = await mark(o, f.parcels[0], "delivered");
   assert.deepEqual([f.status, f.payment_status, f.received], ["shipped", "unpaid", first]);
 
-  // the saree from the first parcel goes back while the others are still on the way
+  // the co-ord from the first parcel goes back while the others are still on the way
   await shopper(o, "POST", "/returns", { items: pieces(o, 1), kind: "size", refundTo: "not a upi" }, 400);
   await shopper(o, "POST", "/returns", { items: pieces(o, 1), kind: "size", refundTo: "anu@okbank" }, 201);
   await mark(o, f.parcels[0], "shipped", 409); // it is being returned, so it did arrive
@@ -194,7 +194,7 @@ test("a parcel that comes back can be sent again or cancelled", async () => {
   assert.deepEqual([f.status, f.toSend, f.canEditAddress], ["packed", 3, true], "back to the start, and the address can be put right");
   f = await ship(o, pieces(o, 1));
   assert.equal(f.parcels[2].collect, 6490 + 49);
-  await mark(o, f.parcels[0], "shipped", 409); // its saree has gone out again
+  await mark(o, f.parcels[0], "shipped", 409); // its co-ord has gone out again
   const before = await stock(f.items[1]);
   f = await admin("POST", `/orders/${o.id}/cancel`, { items: pieces(o, 0, 2) });
   assert.deepEqual([f.status, f.payable, await stock(f.items[1])], ["shipped", 6490 + 49, before + 2]);
@@ -239,7 +239,7 @@ test("pieces are cancelled one by one, and the money follows", async () => {
 
   // an order that hasn't been paid for can only be cancelled whole
   const r = await send("POST", "/api/orders", { clientKey: crypto.randomUUID(), email: "wait@example.com", phone: "9555555555", gift: "", speed: "standard", payment: "online", expectedTotal: 12980, address: o.address,
-    items: [{ id: saree.id, colorId: saree.colors[0].id, size: saree.sizes[0], qty: 2 }] });
+    items: [{ id: silk.id, colorId: silk.colors[0].id, size: silk.sizes[0], qty: 2 }] });
   await shopper(r.body, "POST", "/cancel", { items: pieces(r.body, 1) }, 409);
   assert.equal((await shopper(r.body, "POST", "/cancel", { items: pieces(r.body, 2) })).status, "cancelled");
 });
@@ -336,7 +336,7 @@ test("sales, best sellers and what a customer spent leave out what came back", a
 
 test("one shopper can't hold all the stock with cash on delivery orders", async () => {
   const body = () => ({ clientKey: crypto.randomUUID(), email: "cash@example.com", phone: "9444444444", gift: "", speed: "standard", payment: "cod", expectedTotal: 6539,
-    address: { name: "Anu", phone: "9876543210", line1: "1 Road", city: "Salem", state: "Tamil Nadu", pin: "636001" }, items: [{ id: saree.id, colorId: saree.colors[0].id, size: saree.sizes[0], qty: 1 }] });
+    address: { name: "Anu", phone: "9876543210", line1: "1 Road", city: "Salem", state: "Tamil Nadu", pin: "636001" }, items: [{ id: silk.id, colorId: silk.colors[0].id, size: silk.sizes[0], qty: 1 }] });
   const got = []; for (let i = 0; i < 6; i++) got.push((await send("POST", "/api/orders", body())).status);
   assert.deepEqual(got, [201, 201, 201, 201, 201, 409]);
 });

@@ -26,7 +26,7 @@ async function api(method, path, body) {
   return data;
 }
 
-/* ---------------- Routing (#/orders/YM10001?x=y) ---------------- */
+/* ---------------- Routing (#/orders/YM7K2PX9QD?x=y) ---------------- */
 const leave = { dirty: false }; // set while a form has unsaved changes
 const readRoute = () => {
   const [path, qs] = (window.location.hash.slice(1) || "/").split("?");

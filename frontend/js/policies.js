@@ -38,13 +38,13 @@ const STORY = {
 /* s: the store's settings. Returns every page as { slug, title, menu, intro, sections } */
 function storePages(s) {
   const inr = n => "₹" + Number(n).toLocaleString("en-IN");
-  const who = s.businessName ? `${s.businessName}, which runs Yaazhmugai` : "Yaazhmugai";
+  const who = s.businessName ? `${s.businessName}, which runs YaazhMugai` : "YaazhMugai";
   const mail = `[${s.supportEmail}](mailto:${s.supportEmail})`;
   const days = s.returnDays, returns = days > 0;
   const report = `${days || 2} ${days === 1 ? "day" : "days"}`; // time to report a wrong or damaged piece
   const dial = String(s.phone || "").replace(/[^\d+]/g, "");
   const details = [
-    ["Business name", s.businessName || "Yaazhmugai"],
+    ["Business name", s.businessName || "YaazhMugai"],
     ["Email", mail],
     s.phone && ["Phone", `[${s.phone}](tel:${dial})`],
     s.whatsapp && ["WhatsApp", `[Message us on WhatsApp](https://wa.me/${s.whatsapp})`],

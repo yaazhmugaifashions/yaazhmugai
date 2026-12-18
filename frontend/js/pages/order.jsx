@@ -12,7 +12,7 @@ const boxText = (order, box) => box.items.map(x => `${x.qty} ${order.items.find(
 
 const isClosed = o => ["cancelled", "returned"].includes(o.status);
 const toSend = o => addUp(o.items, i => i.toSend);
-const openReturns = o => o.returns.filter(r => ["asked", "approved"].includes(r.status));
+const openReturns = o => (o.returns || []).filter(r => ["asked", "approved"].includes(r.status));
 /* More than one parcel to follow, or something about one that needs saying */
 const hasParcelNews = o => o.parcels.length > 0 && (o.parcels.length > 1 || toSend(o) > 0 || o.parcels[0].status === "undelivered");
 
@@ -105,7 +105,7 @@ function OrderPieces({ order }) {
   return (
     <ul className="pieces">
       {order.items.map(it => {
-        const p = getProduct(it.id), notes = pieceNotes(order, it);
+        const p = getProduct(it.id), notes = pieceNotes(order, it); // a tracked order has no prices or returns
         const pic = p && <ProductArt product={p} colorIndex={Math.max(0, p.colors.findIndex(c => c.id === it.colorId))} />;
         const open = !!p; // a sold out piece still has its page
         return (
@@ -117,7 +117,7 @@ function OrderPieces({ order }) {
               <p>Quantity {it.qty}</p>
               {notes.length > 0 && <p className="piece-notes">{notes.map(n => <span className="status" key={n}>{n}</span>)}</p>}
             </div>
-            <b>{formatINR(it.price * it.qty)}</b>
+            {it.price !== undefined && <b>{formatINR(it.price * it.qty)}</b>}
           </li>
         );
       })}
@@ -541,8 +541,52 @@ function KeepOrder({ order }) {
   );
 }
 
+/* What an order number and email show: where the order is. Everything else needs the private link,
+   which is only ever sent to the order's own email. */
+const TRACK_SAYS = {
+  pending: "This order hasn't been paid for yet.", confirmed: "We're getting it ready.", packed: "It's packed and waiting for the courier.", part_shipped: "Part of it has been sent. The rest will follow.",
+  shipped: "It has left us and is with the courier.", delivered: "It has been delivered.", cancelled: "Nothing from this order will be sent.", returned: "The pieces are back with us.",
+};
+function TrackedOrder({ order, email, onBack }) {
+  const [sent, setSent] = useState(false);
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" }); }, []);
+  const send = async () => {
+    setBusy(true); setErr(null);
+    try { await api("POST", "/orders/track/link", { number: order.id, email }); setSent(true); } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+  return (
+    <main className="ord pad">
+      <header className="ord-head">
+        <button type="button" className="ord-back" onClick={onBack}><Icon name="arrow-left" size={18} />Track another order</button>
+        <h1>{ORDER_STATUS[order.status]}</h1>
+        <p className="lead">{TRACK_SAYS[order.status]}</p>
+        <p className="ord-meta">Order <b>{order.id}</b>, placed {new Date(order.date).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</p>
+      </header>
+      <div className="ord-side">
+        <aside className="bill" aria-label="Your order link">
+          <div><p className="bill-label">{order.status === "pending" ? "Pay for or change this order" : "Manage this order"}</p></div>
+          {sent ? <p role="status">We've emailed the link to {email}. It can take a minute to arrive.</p> : <>
+            <p>To keep your details private, we send a link to the email you ordered with. It opens the full order, where you can pay, cancel, return or get your invoice.</p>
+            <button type="button" className="btn btn--light btn--lg btn--block" disabled={busy} onClick={send}>{busy ? "Sending…" : "Email me the link"}</button>
+            {err && <p role="alert">{err}</p>}
+          </>}
+        </aside>
+      </div>
+      <div className="ord-main">
+        {!isClosed(order) && <OrderPath order={order} />}
+        {order.parcels.length > 0 && <section className="ord-card"><h2>{order.parcels.length > 1 || toSend(order) ? "Your parcels" : "Your parcel"}</h2><Parcels order={order} /></section>}
+        <section className="ord-card"><h2>{order.items.length === 1 ? "Your piece" : "Your pieces"}</h2><OrderPieces order={order} /></section>
+      </div>
+    </main>
+  );
+}
+
 function TrackPage() {
-  const { state, dispatch } = useStore();
+  const { state } = useStore();
+  const [found, setFound] = useState(null);
   const [f, setF] = useState({ number: "", email: state.user ? state.user.email : "" });
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -551,16 +595,22 @@ function TrackPage() {
     e.preventDefault();
     if (!f.number.trim() || !isEmail(f.email)) { setShake(n => n + 1); return setErr("Enter your order number and the email you ordered with"); }
     setBusy(true); setErr(null);
-    try { const o = await api("POST", "/orders/track", f); if (!state.user) dispatch({ type: "guest/keep", order: o }); navigate(`/order/${o.id}?t=${o.token}`); }
-    catch (er) { setErr(er.message); setShake(n => n + 1); setBusy(false); }
+    try {
+      const o = await api("POST", "/orders/track", f);
+      const here = state.guestOrders.find(x => x.number === o.id); // ordered in this browser, so it has the link already
+      if (o.mine || here) return navigate(`/order/${o.id}${o.mine ? "" : "?t=" + here.token}`);
+      setFound(o);
+    } catch (er) { setErr(er.message); setShake(n => n + 1); }
+    setBusy(false);
   };
+  if (found) return <TrackedOrder order={found} email={f.email.trim()} onBack={() => { setFound(null); setF({ ...f, number: "" }); }} />;
   return (
     <main>
       <GateCard nudge={shake}>
         <form onSubmit={submit} noValidate>
           <h1>Track an order</h1>
           {state.user ? <p className="muted">Orders placed while signed in are in <Link to="/profile?tab=orders" className="link-btn">your account</Link>.</p> : <p className="muted">Your order number is in the confirmation email.</p>}
-          <Field label="Order number" wide><input className="input" placeholder="YM10001" value={f.number} onChange={e => setF({ ...f, number: e.target.value })} /></Field>
+          <Field label="Order number" wide><input className="input" placeholder="YM7K2PX9QD" autoCapitalize="characters" autoComplete="off" value={f.number} onChange={e => setF({ ...f, number: e.target.value })} /></Field>
           <Field label="Email" wide><input className="input" type="email" autoComplete="email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></Field>
           {err && <p className="err" role="alert">{err}</p>}
           <button className="btn btn--hot btn--lg btn--block" disabled={busy}>Find my order</button>

@@ -45,7 +45,7 @@ function App() {
     const titles = { home: "Women's clothing", shop: "Shop", product: "Product", cart: "Your bag", checkout: "Checkout", wishlist: "Wishlist", profile: "My account", story: "Our story", about: "Our story", help: "Help and sizing", order: "Your order", track: "Track an order", reset: "New password" };
     const p = page === "product" && getProduct(route.parts[1]);
     const words = storePages(SETTINGS).find(x => x.slug === page);
-    document.title = (p ? p.name : titles[page] || (words && words.title) || "Yaazhmugai") + " — Yaazhmugai";
+    document.title = (p ? p.name : titles[page] || (words && words.title) || "YaazhMugai") + " — YaazhMugai";
   }, [route.path]);
 
   const minimal = page === "checkout";
@@ -86,7 +86,7 @@ async function start() {
     root.render(<StoreProvider account={account}><App /></StoreProvider>);
     lift();
   } catch (e) {
-    root.render(<div className="boot"><div className="boot-fail"><span className="boot-mark">yaazhmugai</span><p>{e.message}</p><button className="btn btn--ink" onClick={start}>Try again</button></div></div>);
+    root.render(<div className="boot"><div className="boot-fail"><span className="boot-mark">YaazhMugai</span><p>{e.message}</p><button className="btn btn--ink" onClick={start}>Try again</button></div></div>);
     lift();
   }
 }

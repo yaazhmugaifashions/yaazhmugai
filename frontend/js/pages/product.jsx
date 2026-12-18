@@ -184,8 +184,9 @@ function ProductPage({ route }) {
         <Gallery key={p.id + color} product={p} colorIndex={color} />
 
         <div className="pdp-info">
-          <Breadcrumbs items={[{ to: "/shop", label: "Shop" }, { to: `/shop?cat=${cat.id}`, label: cat.name }, { label: p.name }]} />
+          <Breadcrumbs items={[{ to: "/", label: "Home" }, { to: shopLink({ cat: cat.id }), label: cat.name }, { label: p.name }]} />
           <h1>{p.name}</h1>
+          <p className="pdp-code">Product code <b>{p.id}</b></p>
           {p.reviews > 0 && <a href={"#/product/" + p.slug} onClick={e => { e.preventDefault(); document.getElementById("reviews").scrollIntoView({ behavior: "smooth" }); }} className="pdp-rating"><Stars value={p.rating} count={p.reviews} /> <span className="muted small">Read reviews</span></a>}
           <Price p={p} large />
           <p className="muted small">Inclusive of all taxes · {p.fabric}</p>
@@ -225,7 +226,6 @@ function ProductPage({ route }) {
             { title: "Care", body: <p>{p.care}</p> },
             { title: "Shipping & returns", body: <p>Delivery in {DELIVERY.standard} across India. {SETTINGS.returnDays > 0 ? `Free returns within ${SETTINGS.returnDays} days of delivery, unworn and with tags. If you order several pieces, you can keep some and return the others.` : "We don't take returns for a change of mind. If something arrives damaged or wrong, we replace it or refund you."}</p> },
           ]} />
-          <p className="small muted">SKU {p.id}</p>
         </div>
       </div>
 

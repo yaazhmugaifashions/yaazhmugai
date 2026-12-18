@@ -33,7 +33,7 @@ function Hero() {
         <p>{SETTINGS.heroText}</p>
         <div className="hero-ctas">
           <Link to={`/shop?edit=${e.id}`} className="btn btn--light btn--lg">Shop {e.name.toLowerCase()} <Icon name="arrow" size={18} /></Link>
-          <Link to="/shop" className="btn btn--line btn--lg">See everything</Link>
+          <Link to="/shop" className="btn btn--line btn--lg">All products</Link>
         </div>
       </div>
       <Link to={`/shop?edit=${e.id}`} className="hero-stage" aria-label={`Shop ${e.name.toLowerCase()}, ${n} pieces`}>
@@ -180,9 +180,10 @@ function FeedingMaxis() {
   if (list.length < 2) return null;
   const inches = MAXI_LENGTHS.map(l => parseInt(l, 10));
   const pic = list[list.length - 1];
+  const to = shopLink({ cat: list[0].category, feeding: "1" });
   return (
     <section className="feeding">
-      <Link to="/shop?feeding=1" className="feeding-pic" aria-label="Shop feeding-friendly maxis"><ProductArt product={pic} /></Link>
+      <Link to={to} className="feeding-pic" aria-label="Shop feeding maxis"><ProductArt product={pic} /></Link>
       <div className="feeding-copy">
         <h2>Maxis for feeding, and for after</h2>
         <p>Add hidden zips when you pick your size and length. The price stays the same.</p>
@@ -190,7 +191,7 @@ function FeedingMaxis() {
           {FEEDING_OPTIONS.filter(f => f.id !== "none").map(f => <div key={f.id}><dt>{f.label}</dt><dd>{f.note}</dd></div>)}
           <div><dt>{inches.length} lengths</dt><dd>{inches[0]} to {inches[inches.length - 1]} inches, shoulder to hem</dd></div>
         </dl>
-        <Link to="/shop?feeding=1" className="btn btn--hot btn--lg">Shop feeding-friendly</Link>
+        <Link to={to} className="btn btn--hot btn--lg">Shop feeding maxis</Link>
       </div>
     </section>
   );

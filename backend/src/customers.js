@@ -104,7 +104,7 @@ export async function sendCode(user) {
     `insert into email_codes (user_id, code_hash, expires_at) values ($1, $2, now() + interval '${CODE_MINUTES} minutes')
      on conflict (user_id) do update set code_hash = excluded.code_hash, expires_at = excluded.expires_at, sent_at = now(), tries = 0
        where email_codes.sent_at < now() - interval '${RESEND_SECONDS} seconds' returning user_id`, [user.id, codeHash(user.id, code)]);
-  if (!sent) throw new HttpError(429, "We've just sent you a code. Please wait a minute before asking for another.");
+  if (!sent) throw new HttpError(429, "We've just sent you a code. Please wait a minute before asking for another.", { code: "recent" });
   mail.emailCode(user, code, CODE_MINUTES);
   return CODES_COUNT ? undefined : code;
 }

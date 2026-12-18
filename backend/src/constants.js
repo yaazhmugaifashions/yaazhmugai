@@ -54,8 +54,8 @@ export const DEFAULT_SETTINGS = {
   grievanceOfficer: "",
   instagram: "",
   heroTitle: "Dress for the day you're having",
-  heroText: "Maxis, salwar sets, kurtis and sarees in sizes XS to 2XL, delivered across India.",
+  heroText: "Maxis, salwar sets, kurtis and co-ords in sizes XS to 2XL, delivered across India.",
   featureTitle: "The festive collection",
-  featureText: "Silk sarees, chanderi sets and rich dupattas for weddings, poojas and family dinners. Use FESTIVE400 for ₹400 off orders above ₹3,500.",
+  featureText: "Festive maxis, chanderi sets and silk kurtis for weddings, poojas and family dinners. Use FESTIVE400 for ₹400 off orders above ₹3,500.",
   featureOccasion: "festive",
 };

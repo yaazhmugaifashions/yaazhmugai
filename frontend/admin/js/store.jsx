@@ -36,7 +36,7 @@ function CouponsPage() {
   const { data, error, load } = useLoad("/coupons");
   const [edit, setEdit] = useState(null);
   if (!data) return <Loading error={error} />;
-  const blank = { code: "", type: "pct", value: 10, min: 0, label: "", firstOrder: false, isPublic: true, active: true, maxUses: "", endsAt: "" };
+  const blank = { code: "", type: "pct", value: 10, min: 0, label: "", firstOrder: false, isPublic: false, active: true, maxUses: "", endsAt: "" };
   return (
     <>
       <Head title="Coupons" text="Codes shoppers enter in their bag."><button className="btn btn--main" onClick={() => setEdit(blank)}><Icon name="plus" size={18} />Add coupon</button></Head>
@@ -65,7 +65,7 @@ function CouponsPage() {
             <Field label="Smallest order" hint="In rupees. 0 for any order" error={e.min}><input className="input" type="number" min="0" value={f.min} onChange={x => put("min", x.target.value)} /></Field>
             <Field label="Total uses allowed" hint="Blank for no limit" error={e.maxUses}><input className="input" type="number" min="1" value={f.maxUses} onChange={x => put("maxUses", x.target.value)} /></Field>
             <Field label="What shoppers read" error={e.label} wide><input className="input" placeholder="10% off your order" value={f.label} onChange={x => put("label", x.target.value)} /></Field>
-            <div className="wide ticks"><Tick checked={f.active} onChange={v => put("active", v)}>Switched on</Tick><Tick checked={f.isPublic} onChange={v => put("isPublic", v)}>Show in the store</Tick><Tick checked={f.firstOrder} onChange={v => put("firstOrder", v)}>First order only</Tick></div>
+            <div className="wide ticks"><Tick checked={f.active} onChange={v => put("active", v)}>Switched on</Tick><Tick checked={f.isPublic} onChange={v => put("isPublic", v)}>Show to every visitor</Tick><Tick checked={f.firstOrder} onChange={v => put("firstOrder", v)}>First order only</Tick></div>
           </>}
         </FormDialog>
       )}

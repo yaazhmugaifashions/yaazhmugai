@@ -381,7 +381,7 @@ function PackingSlip({ o, parcel }) {
   const later = parcel.no ? 0 : 1;
   return (
     <div className="slip" aria-hidden="true">
-      <header><b>yaazhmugai</b><span>Order {o.number}{!later && o.parcels.length + (o.toSend ? 1 : 0) > 1 ? `, parcel ${parcel.no}` : ""}<br />{day(o.created_at)}</span></header>
+      <header><b>YaazhMugai</b><span>Order {o.number}{!later && o.parcels.length + (o.toSend ? 1 : 0) > 1 ? `, parcel ${parcel.no}` : ""}<br />{day(o.created_at)}</span></header>
       <section>
         <div><h2>Deliver to</h2><AddressText a={o.address} /><p>{showPhone(o.address.phone)}</p></div>
         <div>{parcel.collect > 0 && <><h2>Collect on delivery</h2><p>{inr(parcel.collect)}</p></>}{o.gift_note && <><h2>Gift note</h2><p>{o.gift_note}</p></>}</div>

@@ -28,7 +28,7 @@ function AuthPanel({ next }) {
       const user = mode === "up" ? await signUp(f.name.trim(), f.email, f.password) : await signIn(f.email, f.password);
       // one sign-in for everyone: admins go on to the admin panel
       if (user.isAdmin && (!next || next.startsWith("/admin/"))) { window.location.href = next || "/admin/"; return; }
-      toast(mode === "up" ? "Welcome to Yaazhmugai" : "Welcome back");
+      toast(mode === "up" ? "Welcome to YaazhMugai" : "Welcome back");
       if (next && next.startsWith("/") && !next.startsWith("/admin/")) navigate(next);
     } catch (er2) { setErrors(er2.fields || { form: er2.message }); setShake(n => n + 1); setBusy(false); }
   };

@@ -29,7 +29,8 @@ const day = d => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month
 
 /* Not before the order is confirmed, and not when nothing was sold in the end */
 export const canInvoice = o => ["confirmed", "packed", "part_shipped", "shipped", "delivered"].includes(o.status) || (o.status === "returned" && o.payment_status !== "unpaid");
-export const invoiceNumber = o => "INV-" + o.number;
+/* Counted up, as bills have to be. Order numbers are random, so that nobody can guess one. */
+export const invoiceNumber = o => "INV-" + (10000 + Number(o.id));
 export const invoiceFile = o => `Yaazhmugai-invoice-${o.number}.pdf`;
 
 /* ---------------- Writing ---------------- */
@@ -104,7 +105,7 @@ const COL = { qty: 372, price: 456, amount: PAGE.right - 14 }; // right edges of
 export function makeInvoice(o, settings, buyer) {
   const doc = new PDFDocument({
     size: "A4", margin: 0, bufferPages: true, lang: "en-IN",
-    info: { Title: `Invoice ${invoiceNumber(o)}`, Author: settings.businessName || "Yaazhmugai", Subject: `Order ${o.number}`, CreationDate: new Date(o.created_at) },
+    info: { Title: `Invoice ${invoiceNumber(o)}`, Author: settings.businessName || "YaazhMugai", Subject: `Order ${o.number}`, CreationDate: new Date(o.created_at) },
   });
   const done = new Promise((ok, fail) => {
     const parts = [];
@@ -123,7 +124,7 @@ export function makeInvoice(o, settings, buyer) {
   hanger(doc, 318, 28, 7, C.sun, 0.1);
   doc.restore();
   hanger(doc, 56, 70, 1.05, C.sun);
-  t.write("yaazhmugai", 107, 93, { font: "bold", size: 23, color: "#ffffff" });
+  t.write("YaazhMugai", 107, 93, { font: "bold", size: 23, color: "#ffffff" });
   t.write("Invoice", PAGE.right - 10, 89, { font: "display", size: 30, color: C.sun, align: "right" });
   t.write(invoiceNumber(o), PAGE.right - 10, 108, { size: 10, color: C.cream, align: "right" });
 
@@ -140,7 +141,7 @@ export function makeInvoice(o, settings, buyer) {
   // who sold it, who bought it, where it goes
   const to = o.address;
   const people = [
-    ["Sold by", [{ text: settings.businessName || "Yaazhmugai", font: "bold" }, settings.address, settings.phone, settings.supportEmail, settings.gstin && `GSTIN ${settings.gstin}`]],
+    ["Sold by", [{ text: settings.businessName || "YaazhMugai", font: "bold" }, settings.address, settings.phone, settings.supportEmail, settings.gstin && `GSTIN ${settings.gstin}`]],
     ["Billed to", [{ text: buyer || to.name, font: "bold" }, o.phone, o.email]],
     ["Delivery address", [{ text: to.name, font: "bold" }, to.line1, to.line2, `${to.city} ${to.pin}`, to.state]],
   ];

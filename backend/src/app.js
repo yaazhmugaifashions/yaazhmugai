@@ -72,7 +72,7 @@ export function createApp() {
     });
     app.use(["/server.js", "/bundle.js", "/build.js", "/node_modules", "/package.json", "/package-lock.json"], (req, res) => res.status(404).type("text").send("Not found"));
     app.use(express.static(FRONTEND_DIR, { setHeaders: res => res.set("Cache-Control", "no-cache") }));
-  } else app.get("/", (req, res) => res.type("text").send(`This is the Yaazhmugai backend. The shop is at ${config.siteUrl}`));
+  } else app.get("/", (req, res) => res.type("text").send(`This is the YaazhMugai backend. The shop is at ${config.siteUrl}`));
   app.use((req, res) => res.status(404).type("text").send("Not found"));
   app.use(errorHandler);
   return app;

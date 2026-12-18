@@ -19,7 +19,7 @@ function send(to, subject, lines, button) {
   if (config.test) return void outbox.push({ to, subject, text });
   if (!smtp) return console.log(`\n--- Email (SMTP not set, so not sent) ---\nTo: ${to}\nSubject: ${subject}\n\n${text}\n---\n`);
   const html = `<div style="font:16px/1.6 Arial,sans-serif;color:#1f1a1c;max-width:560px;margin:auto;padding:24px">
-    <p style="font-size:22px;color:#5b1a25;margin:0 0 20px">yaazhmugai</p>
+    <p style="font-size:22px;color:#5b1a25;margin:0 0 20px">YaazhMugai</p>
     ${lines.map(l => `<p style="margin:0 0 16px">${esc(l).replace(/\n/g, "<br>")}</p>`).join("")}
     ${button ? `<p><a href="${esc(button.url)}" style="display:inline-block;background:#5b1a25;color:#fff;padding:12px 22px;border-radius:12px;text-decoration:none">${esc(button.label)}</a></p>` : ""}
   </div>`;
@@ -44,6 +44,12 @@ export function orderConfirmed(o) {
   ]);
   send(config.orderAlertEmail, `New order ${o.number}: ${inr(o.total)}`, [itemLines(o), `${o.address.name}, ${o.address.city} (${o.payment_method === "cod" ? "cash on delivery" : "paid online"})`], adminButton(o));
 }
+
+/* Asked for on the tracking page, which shows where an order is but can't change it */
+export const orderLink = o => letter(o, `Your link to order ${o.number}`, [
+  "You asked for the link to your order. With it you can pay, change, cancel or return, and download your invoice.",
+  "It opens the order for anyone who has it, so please keep it to yourself. If you didn't ask for this, you can ignore this email.",
+]);
 
 /* ---------------- Parcels ---------------- */
 
@@ -120,13 +126,13 @@ export function refundSent(o, amount, online) {
 /* ---------------- Accounts ---------------- */
 
 export function emailCode(user, code, minutes) {
-  send(user.email, `${code} is your Yaazhmugai code`, [
+  send(user.email, `${code} is your YaazhMugai code`, [
     `Hello ${user.name},`, `Your code is ${code}. Enter it in the store to confirm this email and bring earlier orders placed with it into your account. It works for ${minutes} minutes.`,
     "If you didn't create an account, you can ignore this email.",
   ]);
 }
 export function passwordReset(user, token) {
-  send(user.email, "Reset your Yaazhmugai password", [
+  send(user.email, "Reset your YaazhMugai password", [
     `Hello ${user.name},`, "Use the button below to choose a new password. It works once, for one hour. If you didn't ask for this, you can ignore this email.",
   ], { label: "Choose a new password", url: `${config.siteUrl}/#/reset?token=${token}` });
 }

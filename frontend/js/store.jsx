@@ -170,7 +170,7 @@ function StoreProvider({ account, children }) {
       inWish: id => state.wishlist.includes(id),
 
       applyCoupon: async code => {
-        const coupon = await api("POST", "/coupons/check", { code });
+        const coupon = await api("POST", "/coupons/check", { code, items: state.cart.map(({ id, qty }) => ({ id, qty })) });
         dispatch({ type: "coupon/set", coupon });
         toast(`${coupon.code} applied`);
       },
@@ -178,7 +178,7 @@ function StoreProvider({ account, children }) {
       signIn: (email, password) => enter("/auth/login", { email, password }),
       signUp: (name, email, password) => enter("/auth/signup", { name, email, password }).then(user => { dispatch({ type: "account/set", data: { codeSent: true } }); return user; }),
       sendCode: async () => {
-        const { testCode = null } = await api("POST", "/me/email/code").catch(e => { if (e.status === 429) return {}; throw e; }); // 429: one is already on its way
+        const { testCode = null } = await api("POST", "/me/email/code").catch(e => { if (e.code === "recent") return {}; throw e; }); // one is already on its way
         dispatch({ type: "account/set", data: { codeSent: true, testCode } });
       },
       confirmEmail: async code => {
@@ -245,9 +245,12 @@ function useRoute() {
   return route;
 }
 
-function navigate(to) {
+/* replace: change the address without a new step in the browser's history, as filters do */
+function navigate(to, { replace = false } = {}) {
   if (window.location.hash === "#" + to) return;
-  window.location.hash = to;
+  if (!replace) { window.location.hash = to; return; }
+  history.replaceState(history.state, "", "#" + to);
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
 function Link({ to, className, children, onClick, ...rest }) {
@@ -282,8 +285,12 @@ const getEdit = id => EDITS.find(e => e.id === id);
 const getHue = id => HUES.find(h => h.id === id);
 const getCat = id => CATEGORIES.find(c => c.id === id);
 const discountPct = p => p.mrp ? Math.round((1 - p.price / p.mrp) * 100) : 0;
-/* Everything about a product that search looks through */
-const searchText = p => [p.name, p.fabric, ...[getCat(p.category), getEdit(p.edit), getHue(p.hue)].map(x => x ? x.name : ""), ...p.tags, ...p.colors.map(c => c.name)].join(" ").toLowerCase();
+/* Everything about a product that search looks through, its product code included */
+const searchText = p => {
+  const cat = getCat(p.category);
+  return [p.id, p.name, p.fabric, cat && cat.one, ...[cat, getEdit(p.edit), getHue(p.hue)].map(x => x ? x.name : ""), p.feeding ? "feeding" : "",
+    ...p.tags, ...p.colors.map(c => c.name)].join(" ").toLowerCase();
+};
 
 const feedingLabel = id => { const f = FEEDING_OPTIONS.find(x => x.id === id); return f && id !== "none" ? f.label : null; };
 const lineOptions = l => [l.product ? l.product.colors[l.colorIndex].name : l.color, l.size, l.length ? l.length + " length" : null, feedingLabel(l.feeding)].filter(Boolean).join(" · ");

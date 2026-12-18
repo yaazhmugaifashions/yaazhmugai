@@ -23,7 +23,7 @@ again inside `frontend/`.
 `backend/.env` starts with dummy values. While they are there, the store uses a local test
 database and a local photo folder (both in `backend/.data`), payments are simulated, and
 emails are printed in the terminal. Everything else works as it will when live. To start
-over, stop the server and delete `backend/.data`.
+over, stop the server and delete `backend/.data`. To keep it somewhere else, set `DATA_DIR`.
 
 Nothing in the local test database is copied to Supabase.
 
@@ -90,6 +90,12 @@ for the whole shop.
 
 - Stock is taken when an order is placed. Unpaid online orders hold it for 30 minutes.
 - Prices, fees, coupons and stock are always checked on the server.
+- Order numbers are random, so nobody can count through them. Invoices keep their own numbers, which count up.
+- An order number and its email only show where the order is. Paying, changing or seeing the buyer's details takes the
+  account or the private link, which is sent to the order's own email.
+- Wrong passwords are slowed down: after 5 in a row there is a wait of 1 minute, which doubles each time up to an hour. Reset
+  links, email codes, sign-ups, orders, tracking and coupon guesses have hourly limits too. They are all in `backend/src/limits.js`.
+- A coupon is only listed in the shop if "Show to every visitor" is ticked. Any other code works for whoever is given it.
 - Every payment and refund has its own record. Razorpay's answer decides, never the browser's.
 - Every minute the backend asks Razorpay about unpaid orders and unfinished refunds, so a payment still counts if
   the shopper closes the page or a message is lost. Cancelled unpaid orders are watched for four days, because banks can approve late.

@@ -2,8 +2,9 @@
    copies of the backend at once, because every change locks its order first. */
 
 import { findPayments, followRefunds, releaseUnpaid, retryEvents, sendDueRefunds } from "./payments.js";
+import { clearOldAttempts } from "./limits.js";
 
-const JOBS = [["messages from Razorpay", retryEvents], ["payments", findPayments], ["refunds", followRefunds], ["unpaid orders", releaseUnpaid], ["refunds to send", sendDueRefunds]];
+const JOBS = [["messages from Razorpay", retryEvents], ["payments", findPayments], ["refunds", followRefunds], ["unpaid orders", releaseUnpaid], ["refunds to send", sendDueRefunds], ["old limits", clearOldAttempts]];
 export const health = { at: null, problem: "" }; // shown on the admin Payments page
 
 let running = null;

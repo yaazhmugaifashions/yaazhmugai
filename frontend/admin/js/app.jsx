@@ -125,7 +125,7 @@ function App() {
     const on = document.querySelector(".side nav .is-on");
     if (on) on.parentElement.scrollTo({ left: on.offsetLeft - 40 });
     const item = [...MENU.flatMap(m => m[1]), ["settings", "Settings"], ["activity", "Activity"]].find(m => m[0] === at);
-    document.title = (item ? item[1] : "Admin") + " | Yaazhmugai admin";
+    document.title = (item ? item[1] : "Admin") + " | YaazhMugai admin";
   }, [who, at]);
 
   if (who === "loading") return <p className="loading">Opening the admin panel…</p>;
@@ -145,7 +145,7 @@ function App() {
     <Admin.Provider value={{ opt, reload, toast, refreshCounts, counts }}>
       <div className="shell">
         <aside className="side">
-          <a className="side-logo" href="#/" aria-label="Yaazhmugai admin, today"><LogoMark />yaazhmugai</a>
+          <a className="side-logo" href="#/" aria-label="YaazhMugai admin, today"><LogoMark />YaazhMugai</a>
           <button className="find" onClick={() => setFinding(true)} aria-label="Search"><Icon name="search" size={19} /><span>Search</span><kbd>Ctrl K</kbd></button>
           <nav aria-label="Admin">
             {MENU.map(([title, items]) => <React.Fragment key={title}><h2>{title}</h2>{items.map(item)}</React.Fragment>)}

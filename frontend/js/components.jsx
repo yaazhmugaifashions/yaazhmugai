@@ -51,28 +51,82 @@ function Icon({ name, size = 20, stroke = 1.6 }) {
   }
 }
 
+/* The clothes hanger, with the name under it: one word, two capitals, YaazhMugai */
 function Logo() {
   return (
-    <Link to="/" className="logo" aria-label="Yaazhmugai home">
+    <Link to="/" className="logo" aria-label="YaazhMugai, home">
       <svg className="logo-mark" viewBox="0 0 40 26" aria-hidden="true">
         <path d="M3 23 Q10 12 20 10.5 Q30 12 37 23 Z M20 10.5 V8 Q20 6 22 5 Q25 3 22 1.5 Q18.500 .8 18 4" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      <span>yaazhmugai</span>
+      <span className="logo-word">YaazhMugai</span>
     </Link>
   );
 }
 
-/* Menu names are set in the admin panel, on each category and occasion */
-const navLinks = () => [
-  { to: "/shop", label: "Shop all" },
-  ...CATEGORIES.filter(c => c.nav).map(c => ({ to: `/shop?cat=${c.id}`, label: c.nav })),
-  ...EDITS.filter(e => e.nav).map(e => ({ to: `/shop?edit=${e.id}`, label: e.nav })),
-];
+const telOf = phone => "tel:" + String(phone).replace(/[^\d+]/g, "");
 
-/* The strip at the top, with any coupon code in bold */
+/* The strip at the top, with any coupon code in bold, and the phone number when there is one */
 function Announcement() {
   const codes = PUBLIC_COUPONS.map(c => c.code);
-  return <p className="announce">{SETTINGS.announcement.split(/([A-Z0-9]{3,})/).map((x, i) => codes.includes(x) ? <b key={i}>{x}</b> : x)}</p>;
+  return (
+    <div className="announce">
+      {SETTINGS.announcement && <p>{SETTINGS.announcement.split(/([A-Z0-9]{3,})/).map((x, i) => codes.includes(x) ? <b key={i}>{x}</b> : x)}</p>}
+      {SETTINGS.phone && <a className="announce-call" href={telOf(SETTINGS.phone)}><Icon name="call" size={15} />{SETTINGS.phone}</a>}
+    </div>
+  );
+}
+
+/* Every category in one place: the panel under "Categories", with each one's kinds beneath it */
+function CategoryMenu({ route }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  const wait = useRef(0);
+  const later = (v, ms) => { clearTimeout(wait.current); wait.current = setTimeout(() => setOpen(v), ms); };
+  useEffect(() => { setOpen(false); }, [route.path, shopLink(route.query)]);
+  useEscape(() => setOpen(false), open);
+  useEffect(() => {
+    if (!open) return;
+    const away = e => box.current && !box.current.contains(e.target) && setOpen(false);
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+  useEffect(() => () => clearTimeout(wait.current), []);
+  const mouse = (e, v, ms) => e.pointerType === "mouse" && later(v, ms);
+  const on = route.path === "/shop" && !!route.query.cat;
+  return (
+    <div className={"cat-menu" + (open ? " is-open" : "")} ref={box} onPointerEnter={e => mouse(e, true, 90)} onPointerLeave={e => mouse(e, false, 200)}>
+      <button className={"nav-btn" + (on ? " is-active" : "")} aria-expanded={open} aria-controls="cat-panel" onClick={() => { clearTimeout(wait.current); setOpen(v => !v); }}>
+        Categories <Icon name="chevron" size={15} stroke={2} />
+      </button>
+      <div className="cat-panel" id="cat-panel" inert={open ? undefined : ""} onClick={e => e.target.closest("a") && setOpen(false)}>
+        <div className="cat-grid">
+          {CATEGORIES.map(c => {
+            const pic = PRODUCTS.find(p => p.category === c.id && !p.gone);
+            const kinds = kindsOf(c);
+            return (
+              <div key={c.id} className="cat-col">
+                <Link to={shopLink({ cat: c.id })} className={"cat-card" + (route.query.cat === c.id && !kindFor(route.query) ? " is-on" : "")}>
+                  {pic && <span className="frame"><ProductArt product={pic} colorIndex={startColor(pic)} /></span>}
+                  <b>{c.name}</b>
+                  {c.note && <span>{c.note}</span>}
+                </Link>
+                {kinds.length > 0 && (
+                  <ul className="cat-kinds">
+                    {kinds.map(k => <li key={k.id}><Link to={k.to} className={route.query.cat === c.id && (kindFor(route.query) || {}).id === k.id ? "is-on" : ""}>{k.name}</Link></li>)}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <div className="cat-foot">
+          <Link to="/shop" className="link-arrow">All products <Icon name="arrow" size={16} /></Link>
+          <Link to={shopLink({ tag: "new" })}>New arrivals</Link>
+          <Link to={shopLink({ tag: "bestseller" })}>Bestsellers</Link>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function Header({ route }) {
@@ -83,7 +137,7 @@ function Header({ route }) {
     on(); window.addEventListener("scroll", on, { passive: true });
     return () => window.removeEventListener("scroll", on);
   }, []);
-  useEffect(() => { closeUi("menuOpen"); }, [route.path, route.query.cat, route.query.tag, route.query.edit]);
+  useEffect(() => { closeUi("menuOpen"); }, [route.path, shopLink(route.query)]);
   useLockScroll(ui.menuOpen);
   useEscape(() => closeUi("menuOpen"), ui.menuOpen);
   const closeMenu = useRef(null);
@@ -93,21 +147,17 @@ function Header({ route }) {
     return () => clearTimeout(t);
   }, [ui.menuOpen]);
 
-  const isActive = to => {
-    const [p, q] = to.split("?");
-    if (p !== route.path) return false;
-    if (!q) return !route.query.cat && !route.query.tag && !route.query.edit;
-    const [k, v] = q.split("=");
-    return route.query[k] === v;
-  };
-
+  const newIn = route.path === "/shop" && route.query.tag === "new" && !route.query.cat;
   return (
     <>
-      {SETTINGS.announcement && <Announcement />}
+      {(SETTINGS.announcement || SETTINGS.phone) && <Announcement />}
       <header className={"header" + (scrolled ? " is-scrolled" : "")}>
         <button className="icon-btn menu-btn" aria-label="Open menu" onClick={() => openUi("menuOpen")}><Icon name="menu" /></button>
         <nav className="nav" aria-label="Main">
-          {navLinks().map(n => <Link key={n.to} to={n.to} className={isActive(n.to) ? "is-active" : ""}>{n.label}</Link>)}
+          <Link to="/" className={route.path === "/" ? "is-active" : ""}>Home</Link>
+          <CategoryMenu route={route} />
+          <Link to={shopLink({ tag: "new" })} className={newIn ? "is-active" : ""}>New arrivals</Link>
+          <PageLink slug="contact" className={route.path === "/contact" ? "is-active" : ""}>Contact us</PageLink>
         </nav>
         <Logo />
         <div className="header-actions">
@@ -135,13 +185,25 @@ function Header({ route }) {
           <Icon name="chevron" size={18} />
         </Link>
         <nav className="menu-shop" aria-label="Shop">
-          {navLinks().map((n, i) => <Link key={n.to} to={n.to} style={{ "--i": i }} className={isActive(n.to) ? "is-on" : ""}>{n.label}<Icon name="arrow" size={18} /></Link>)}
+          <Link to="/" style={{ "--i": 0 }} className={route.path === "/" ? "is-on" : ""}>Home<Icon name="arrow" size={18} /></Link>
+          <p className="menu-label" style={{ "--i": 1 }}>Categories</p>
+          {CATEGORIES.map((c, i) => {
+            const kinds = kindsOf(c);
+            return (
+              <div key={c.id} className="menu-cat" style={{ "--i": i + 2 }}>
+                <Link to={shopLink({ cat: c.id })} className={route.query.cat === c.id && !kindFor(route.query) ? "is-on" : ""}>{c.name}<Icon name="arrow" size={18} /></Link>
+                {kinds.length > 0 && <div className="menu-kinds">{kinds.map(k => <Link key={k.id} to={k.to} className={route.query.cat === c.id && (kindFor(route.query) || {}).id === k.id ? "is-on" : ""}>{k.short}</Link>)}</div>}
+              </div>
+            );
+          })}
+          <Link to={shopLink({ tag: "new" })} style={{ "--i": CATEGORIES.length + 2 }} className={newIn ? "is-on" : ""}>New arrivals<Icon name="arrow" size={18} /></Link>
         </nav>
         <nav className="menu-more" aria-label="More">
           <Link to="/wishlist"><Icon name="heart" />Wishlist{state.wishlist.length > 0 && <em>{state.wishlist.length}</em>}</Link>
           <Link to="/track"><Icon name="box" />Track an order</Link>
           <PageLink slug="about"><Icon name="book" />Our story</PageLink>
           <PageLink slug="contact"><Icon name="chat" />Contact us</PageLink>
+          {SETTINGS.phone && <a className="menu-call" href={telOf(SETTINGS.phone)}><Icon name="call" /><span>Call us<b>{SETTINGS.phone}</b></span></a>}
         </nav>
       </div>
     </>
@@ -190,7 +252,7 @@ function Footer() {
             <PageLink slug="contact">Contact us</PageLink>
           </div>
           <div>
-            <h3>Yaazhmugai</h3>
+            <h3>YaazhMugai</h3>
             <PageLink slug="about">Our story</PageLink>
             {storePages(SETTINGS).filter(p => !["about", "contact"].includes(p.slug)).map(p => <PageLink key={p.slug} slug={p.slug}>{p.menu}</PageLink>)}
           </div>
@@ -198,15 +260,15 @@ function Footer() {
       </div>
       <address className="footer-reach">
         <a href={"mailto:" + SETTINGS.supportEmail}><Icon name="mail" /><span><b>Email</b>{SETTINGS.supportEmail}</span></a>
-        {SETTINGS.phone && <a href={"tel:" + SETTINGS.phone.replace(/[^\d+]/g, "")}><Icon name="call" /><span><b>Phone</b>{SETTINGS.phone}</span></a>}
+        {SETTINGS.phone && <a href={telOf(SETTINGS.phone)}><Icon name="call" /><span><b>Phone</b>{SETTINGS.phone}</span></a>}
         {SETTINGS.whatsapp && <a href={"https://wa.me/" + SETTINGS.whatsapp} target="_blank" rel="noreferrer"><Icon name="chat" /><span><b>WhatsApp</b>Message us</span></a>}
         {SETTINGS.instagram && <a href={"https://www.instagram.com/" + SETTINGS.instagram} target="_blank" rel="noreferrer"><Icon name="instagram" /><span><b>Instagram</b>@{SETTINGS.instagram}</span></a>}
         {SETTINGS.address && <div><Icon name="pin" /><span><b>Address</b>{SETTINGS.address}</span></div>}
         {SETTINGS.supportHours && <div><Icon name="clock" /><span><b>Hours</b>{SETTINGS.supportHours}</span></div>}
       </address>
-      <p className="footer-word" aria-hidden="true">yaazhmugai</p>
+      <p className="footer-word" aria-hidden="true">YaazhMugai</p>
       <div className="footer-bottom">
-        <span>© {new Date().getFullYear()} {SETTINGS.businessName || "Yaazhmugai"}, Dharapuram{SETTINGS.gstin && `. GSTIN ${SETTINGS.gstin}`}</span>
+        <span>© {new Date().getFullYear()} {SETTINGS.businessName || "YaazhMugai"}, Dharapuram{SETTINGS.gstin && `. GSTIN ${SETTINGS.gstin}`}</span>
         <ul aria-label="Ways to pay">{[...(SETTINGS.onlinePayment ? ["UPI", "Cards", "Net banking"] : []), ...(SETTINGS.codEnabled ? ["Cash on delivery"] : [])].map(x => <li key={x}>{x}</li>)}</ul>
       </div>
       <p className="footer-credit">Made with <span role="img" aria-label="love">🤍</span> by <a href="https://welqor.in" target="_blank" rel="noopener">Welqor Technologies</a></p>
@@ -338,7 +400,7 @@ function CartDrawer() {
             <div className="empty-icon" aria-hidden="true"><Icon name="bag" size={42} stroke={1.1} /></div>
             <h4>Your bag is empty</h4>
             <p className="muted">Anything you add will stay here until you're ready.</p>
-            <Link to="/shop" className="btn btn--ink" onClick={close}>Shop all</Link>
+            <Link to="/shop" className="btn btn--ink" onClick={close}>Start shopping</Link>
           </div>
         ) : (
           <>
@@ -402,6 +464,7 @@ function SuggestMini({ p }) {
   );
 }
 
+/* Search looks through names, fabrics, categories and product codes (see searchText). A code typed in full opens its page. */
 function SearchOverlay() {
   const { ui, closeUi } = useStore();
   const [q, setQ] = useState("");
@@ -412,45 +475,45 @@ function SearchOverlay() {
   useEscape(close, open);
   useEffect(() => { if (open) setTimeout(() => input.current && input.current.focus(), 80); else setQ(""); }, [open]);
   const term = q.trim().toLowerCase();
-  const results = term.length < 1 ? [] : PRODUCTS.filter(p => searchText(p).includes(term)).slice(0, 8);
+  const exact = term && byCode(term);
+  const results = term.length < 1 ? [] : exact ? [exact] : PRODUCTS.filter(p => searchText(p).includes(term)).slice(0, 8);
   const go = to => { close(); navigate(to); };
+  const submit = () => { if (exact) go(`/product/${exact.slug}`); else if (term) go(shopLink({ q: q.trim() })); };
+  const sample = PRODUCTS.find(p => !p.gone) || PRODUCTS[0];
   return (
-    <div className={"search" + (open ? " is-open" : "")} aria-hidden={!open}>
+    <div className={"search" + (open ? " is-open" : "")} aria-hidden={!open} inert={open ? undefined : ""}>
       <div className="search-inner container">
-        <div className="search-bar">
+        <form className="search-bar" role="search" onSubmit={e => { e.preventDefault(); submit(); }}>
           <Icon name="search" size={26} />
-          <input ref={input} value={q} onChange={e => setQ(e.target.value)} placeholder="Search linen, stripes, teal…" aria-label="Search products"
-            onKeyDown={e => { if (e.key === "Enter" && term) go(`/shop?q=${encodeURIComponent(q.trim())}`); }} />
-          <button className="icon-btn" aria-label="Close search" onClick={close}><Icon name="close" size={24} /></button>
-        </div>
+          <input ref={input} value={q} onChange={e => setQ(e.target.value)} placeholder="Search maxi, kurtis or a product code" aria-label="Search by name, category or product code" enterKeyHint="search" />
+          <button type="button" className="icon-btn" aria-label="Close search" onClick={close}><Icon name="close" size={24} /></button>
+        </form>
         {!term && (
           <div className="search-hints">
             <div>
               <p className="label">Popular</p>
-              {["Linen", "Mulmul", "Stripe", "Silk", "Organza"].map(x => <button key={x} className="search-word" onClick={() => setQ(x)}>{x}</button>)}
+              {["Maxi", "Kurtis"].map(x => <button key={x} className="search-word" onClick={() => setQ(x)}>{x}</button>)}
             </div>
-            <div>
-              <p className="label">Occasion</p>
-              {EDITS.map(e => <button key={e.id} className="search-word" onClick={() => go(`/shop?edit=${e.id}`)}>{e.name}</button>)}
-            </div>
-            <div>
-              <p className="label">Colours</p>
-              <div className="hue-row">{HUES.map(h => <button key={h.id} className="hue" style={{ "--c": h.hex }} aria-label={h.name} title={h.name} onClick={() => go(`/shop?hue=${h.id}`)} />)}</div>
-            </div>
+            {sample && (
+              <div>
+                <p className="label">Have a product code?</p>
+                <p className="search-code">Type it in full, like <button className="search-word" onClick={() => setQ(sample.id)}>{sample.id}</button>, to go straight to that piece. You'll find the code on every product page.</p>
+              </div>
+            )}
           </div>
         )}
         {term && (
           <div className="search-results">
-            <p className="label">{results.length ? `${results.length} result${results.length > 1 ? "s" : ""}` : "No matches — try “silk” or “linen”"}</p>
+            <p className="label">{exact ? `Product code ${exact.id}` : results.length ? `${results.length} result${results.length > 1 ? "s" : ""}` : "No matches. Try “maxi”, “kurti” or a product code like " + sample.id}</p>
             <div className="search-grid">
               {results.map(p => (
                 <button key={p.id} className="search-item" onClick={() => go(`/product/${p.slug}`)}>
                   <div className="search-item-img"><ProductArt product={p} /></div>
-                  <div><b>{p.name}</b><span className="muted small">{p.fabric}</span><span className="small">{formatINR(p.price)}</span></div>
+                  <div><b>{p.name}</b><span className="muted small">{p.id} · {p.fabric}</span><span className="small">{formatINR(p.price)}</span></div>
                 </button>
               ))}
             </div>
-            {results.length > 0 && <button className="btn btn--ghost" onClick={() => go(`/shop?q=${encodeURIComponent(q.trim())}`)}>See all results <Icon name="arrow" size={16} /></button>}
+            {results.length > 0 && !exact && <button className="btn btn--ghost" onClick={submit}>See all results <Icon name="arrow" size={16} /></button>}
           </div>
         )}
       </div>
@@ -474,7 +537,8 @@ function SizePicker({ product, value, onChange, isOut = s => product.soldOut.inc
   );
 }
 
-function ProductOptions({ product, length, setLength, feeding, setFeeding, compact }) {
+/* feedingChoice false leaves the zip out (Quick add); the piece is then added without one */
+function ProductOptions({ product, length, setLength, feeding, setFeeding, compact, feedingChoice = true }) {
   return (
     <>
       {product.lengths && (
@@ -485,7 +549,7 @@ function ProductOptions({ product, length, setLength, feeding, setFeeding, compa
           </div>
         </>
       )}
-      {product.feeding && (
+      {product.feeding && feedingChoice && (
         <>
           <div className="opt-label">Feeding-friendly <span className="muted small">same price</span></div>
           <div className="feed-opts" role="radiogroup" aria-label="Feeding option">
@@ -533,7 +597,7 @@ function QuickView() {
           </div>
           <div className="opt-label">Size {err && <span className="err">Please choose a size</span>}</div>
           <SizePicker product={p} value={isOut(size) ? null : size} isOut={isOut} onChange={s => { setSize(s); setErr(false); }} />
-          <ProductOptions product={p} length={length} setLength={setLength} feeding={feeding} setFeeding={setFeeding} compact />
+          <ProductOptions product={p} length={length} setLength={setLength} feeding={feeding} setFeeding={setFeeding} compact feedingChoice={false} />
           <div className="quick-actions">
             <button className="btn btn--ink btn--grow" disabled={p.gone} onClick={add}><Icon name="bag" size={18} /> {p.gone ? "Sold out" : "Add to bag"}</button>
             <button className={"btn btn--icon" + (inWish(p.id) ? " is-on" : "")} aria-label="Wishlist" onClick={() => toggleWish(p)}><Icon name={inWish(p.id) ? "heart-fill" : "heart"} /></button>

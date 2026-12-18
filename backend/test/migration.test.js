@@ -59,3 +59,35 @@ test("older orders get parcels, returns and a price for every piece", async () =
   // from the first test: what was refunded earlier is remembered
   assert.deepEqual(await rows("select number, refund_owed from orders where refund_owed > 0 and number like 'A%' order by 1"), [["A3", 1200], ["A4", 1500], ["A5", 1500]]);
 });
+
+test("sarees, dupattas, Workday and Weekend leave the shop; short kurtis become Kurtis", async () => {
+  await db.exec(`
+    insert into categories (id, name, singular, nav_label) values ('short-kurtis', 'Short kurtis', 'short kurti', 'Kurtis'), ('sarees', 'Sarees', 'saree', ''), ('dupattas', 'Dupattas', 'dupatta', '');
+    insert into occasions (id, name) values ('everyday', 'Everyday'), ('work', 'Workday'), ('weekend', 'Weekend');
+    insert into products (id, slug, name, category_id, occasion_id, hue, price, sizes, status) values
+      ('K1', 'k1', 'Kurti', 'short-kurtis', 'work', 'blue', 900, '{M}', 'active'),
+      ('S1', 's1', 'Saree', 'sarees', 'weekend', 'red', 6000, '{Free Size}', 'active'),
+      ('D1', 'd1', 'Dupatta', 'dupattas', null, 'red', 900, '{Free Size}', 'draft');
+    update settings set data = '{"heroText": "Maxis, salwar sets, kurtis and sarees in sizes XS to 2XL, delivered across India.", "featureOccasion": "weekend"}';`);
+  await run("007_catalogue_tidy.sql");
+
+  const rows = async sql => (await db.query(sql)).rows.map(r => Object.values(r));
+  assert.deepEqual(await rows("select id, name, singular from categories where id = 'short-kurtis'"), [["short-kurtis", "Kurtis", "kurti"]]);
+  assert.deepEqual(await rows("select id, status, occasion_id from products where id in ('K1', 'S1', 'D1') order by id"), [["D1", "archived", null], ["K1", "active", "everyday"], ["S1", "archived", "everyday"]]);
+  assert.deepEqual(await rows("select id from occasions order by id"), [["everyday"]]);
+  const [{ data }] = (await db.query("select data from settings")).rows;
+  assert.equal(data.heroText, "Maxis, salwar sets, kurtis and co-ords in sizes XS to 2XL, delivered across India.");
+  assert.equal(data.featureOccasion, "festive");
+});
+
+test("order numbers can't be counted through, and an unannounced coupon is private", async () => {
+  await db.exec("insert into coupons (code, type, value, label) values ('YAAZH10', 'pct', 10, '10% off'), ('FIRSTBUD', 'pct', 15, '15% off')");
+  await run("008_security.sql");
+  const rows = async sql => (await db.query(sql)).rows.map(r => Object.values(r));
+  assert.deepEqual(await rows("select code, is_public from coupons order by code"), [["FIRSTBUD", true], ["YAAZH10", false]]);
+  assert.equal((await rows("select 1 from orders where number = 'A1'")).length, 1, "earlier orders keep their numbers");
+  const made = (await rows("select new_order_number() from generate_series(1, 3000)")).flat();
+  assert.equal(new Set(made).size, 3000);
+  assert.ok(made.every(n => /^YM[2-9A-HJ-NP-Z]{8}$/.test(n)), made[0]);
+  for (let i = 2; i < 10; i++) assert.equal(new Set(made.map(n => n[i])).size, 32, "every place uses every letter");
+});

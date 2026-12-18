@@ -22,8 +22,12 @@ function backendUrl() {
   return url.origin;
 }
 
+// Vercel lets every website read static files unless told otherwise. Only the shop's own pages need them.
+const SHOP = "https://" + (process.env.VERCEL_PROJECT_PRODUCTION_URL || "www.yaazhmugai.com");
+
 // The same protection the backend gives these pages when it serves them itself (backend/src/app.js)
 const HEADERS = {
+  "Access-Control-Allow-Origin": SHOP,
   "Content-Security-Policy": [
     "default-src 'self'", "base-uri 'self'", "object-src 'none'", "form-action 'self'", "frame-ancestors 'self'",
     "script-src 'self' https://checkout.razorpay.com", "script-src-attr 'none'",

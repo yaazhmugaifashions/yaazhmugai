@@ -14,21 +14,17 @@ import * as payments from "../payments.js";
 import * as customers from "../customers.js";
 import { canInvoice, invoiceFile, makeInvoice } from "../invoice.js";
 import * as mail from "../mail.js";
+import { afterLogin, afterPasswordChange, allow, beforeLogin, beforePasswordChange, giveBack, ipOf } from "../limits.js";
 import * as s from "../schemas.js";
 
 export const shop = Router();
 
+/* A quick first limit for each visitor, kept in memory. The stricter ones are in limits.js. */
 const limit = (max, minutes) => rateLimit({
   windowMs: minutes * 60000, limit: max, standardHeaders: true, legacyHeaders: false, skip: () => config.test,
   message: { error: "Too many tries. Please wait a few minutes." },
 });
 const authLimit = limit(20, 15), formLimit = limit(60, 15), payLimit = limit(120, 15), invoiceLimit = limit(60, 15);
-/* Wrong passwords are also counted for each account, wherever they come from */
-const guessLimit = rateLimit({
-  windowMs: 15 * 60000, limit: 10, skipSuccessfulRequests: true, standardHeaders: false, legacyHeaders: false,
-  keyGenerator: req => String(req.body?.email || "").trim().toLowerCase().slice(0, 200),
-  message: { error: "Too many wrong passwords for this email. Wait 15 minutes, or use Forgot password." },
-});
 
 /* ---------------- Catalogue ---------------- */
 
@@ -53,10 +49,13 @@ async function readStore() {
     query("select * from coupons where active and is_public and (ends_at is null or ends_at > now()) and (max_uses is null or used_count < max_uses) order by created_at, code"),
   ]);
   const { lowStockAt, autoRefund, ...shown } = settings;
+  // a category or occasion with nothing on sale stays out of the menus and filters
+  const used = key => new Set(products.map(p => p[key]));
+  const cats = used("category"), edits = used("edit");
   return {
     settings: { ...shown, onlinePayment: paymentMode !== "off", testPayment: paymentMode === "test" },
-    categories: categories.map(c => ({ id: c.id, name: c.name, one: c.singular, note: c.note, nav: c.nav_label })),
-    occasions: occasions.map(o => ({ id: o.id, name: o.name, line: o.line, nav: o.nav_label, looks: [o.look_one, o.look_two] })),
+    categories: categories.filter(c => cats.has(c.id)).map(c => ({ id: c.id, name: c.name, one: c.singular, note: c.note, nav: c.nav_label })),
+    occasions: occasions.filter(o => edits.has(o.id)).map(o => ({ id: o.id, name: o.name, line: o.line, nav: o.nav_label, looks: [o.look_one, o.look_two] })),
     coupons: coupons.map(orders.publicCoupon),
     hues: HUES, sizes: SIZES, lengths: LENGTHS, feedingOptions: FEEDING_OPTIONS, states: STATES, products,
   };
@@ -105,13 +104,22 @@ shop.post("/products/:id/reviews", requireUser, formLimit, async (req, res) => {
 
 shop.post("/subscribe", formLimit, async (req, res) => {
   const { email } = check(z.object({ email: s.email }), req.body);
+  await allow("subscribe", ipOf(req), 15, 60);
   await query("insert into subscribers (email) values ($1) on conflict do nothing", [email]);
   res.json({ ok: true });
 });
 
 shop.post("/coupons/check", formLimit, async (req, res) => {
-  const d = check(z.object({ code: z.string().trim().min(1, "Enter a code").max(40) }), req.body);
-  res.json(orders.publicCoupon(await orders.findCoupon(query, d.code, { email: req.user?.email, userId: req.user?.id })));
+  const d = check(z.object({
+    code: z.string().trim().min(1, "Enter a code").max(40),
+    items: z.array(z.object({ id: z.string().max(40), qty: z.number().int().min(1).max(10) })).max(50).default([]), // what is in the bag, for codes with a minimum
+  }), req.body);
+  await allow("coupon", ipOf(req), 20, 60, "Too many codes tried."); // private codes can't be found by guessing
+  const coupon = await orders.findCoupon(query, d.code, { email: req.user?.email, userId: req.user?.id });
+  await giveBack("coupon", ipOf(req));
+  const prices = new Map((await query("select id, price from products where status = 'active' and id = any($1::text[])", [d.items.map(i => i.id)])).map(p => [p.id, p.price]));
+  orders.checkMinimum(coupon, d.items.reduce((n, i) => n + (prices.get(i.id) || 0) * i.qty, 0));
+  res.json(orders.publicCoupon(coupon));
 });
 
 /* ---------------- Account ---------------- */
@@ -135,6 +143,7 @@ shop.get("/me", async (req, res) => {
 
 shop.post("/auth/signup", authLimit, async (req, res) => {
   const d = check(s.signup, req.body);
+  await allow("signup", ipOf(req), 20, 60);
   const [u] = await query("insert into users (email, password_hash, name) values ($1,$2,$3) on conflict (email) do nothing returning id", [d.email, await hashPassword(d.password), d.name]);
   if (!u) throw conflict("There is already an account with that email. Try signing in.", { fields: { email: "Already registered" } });
   const user = await userById(u.id);
@@ -143,10 +152,12 @@ shop.post("/auth/signup", authLimit, async (req, res) => {
   await startSession(res, u.id);
   res.status(201).json({ ...await accountData(await userById(u.id)), testCode });
 });
-shop.post("/auth/login", authLimit, guessLimit, async (req, res) => {
-  const d = check(s.login, req.body);
+shop.post("/auth/login", authLimit, async (req, res) => {
+  const d = check(s.login, req.body), ip = ipOf(req);
+  await beforeLogin(d.email, ip);
   const [u] = await query("select id, password_hash from users where email = $1", [d.email]);
   if (!(await checkPassword(d.password, u?.password_hash))) throw new HttpError(401, "That email and password don't match");
+  await afterLogin(d.email, ip);
   await customers.linkOrders(query, await userById(u.id), d.guestOrders);
   await startSession(res, u.id);
   const user = await userById(u.id);
@@ -157,6 +168,8 @@ shop.post("/auth/logout", async (req, res) => { await endSession(req, res); res.
 
 shop.post("/auth/forgot", authLimit, async (req, res) => {
   const { email } = check(z.object({ email: s.email }), req.body);
+  await allow("forgot-ip", ipOf(req), 10, 60);
+  await allow("forgot", email, 3, 60, "We've already sent a few links to this email if it has an account. Please check your inbox and spam."); // the same for emails we don't know
   const [u] = await query("select id, email, name from users where email = $1", [email]);
   if (u) {
     const token = newToken();
@@ -169,16 +182,18 @@ shop.post("/auth/forgot", authLimit, async (req, res) => {
 shop.post("/auth/reset", authLimit, async (req, res) => {
   const d = check(z.object({ token: z.string().min(10).max(100), password: s.password }), req.body);
   const hash = await hashPassword(d.password);
-  const ok = await tx(async q => {
+  const user = await tx(async q => {
     const [r] = await q("delete from password_resets where token_hash = $1 and expires_at > now() returning user_id", [hashToken(d.token)]);
-    if (!r) return false;
+    if (!r) return null;
     await q("update users set password_hash = $1 where id = $2", [hash, r.user_id]);
     await q("delete from sessions where user_id = $1", [r.user_id]);
     // the link went to their inbox, so this also proves the email is theirs
-    await customers.confirmEmail(q, (await q("select id, email from users where id = $1", [r.user_id]))[0]);
-    return true;
+    const [u] = await q("select id, email from users where id = $1", [r.user_id]);
+    await customers.confirmEmail(q, u);
+    return u;
   });
-  if (!ok) throw bad("This link has expired or was already used. Ask for a new one.");
+  if (!user) throw bad("This link has expired or was already used. Ask for a new one.");
+  await afterLogin(user.email, ipOf(req), { signedIn: false });
   res.json({ ok: true });
 });
 
@@ -189,7 +204,12 @@ shop.patch("/me", requireUser, async (req, res) => {
 });
 
 /* Confirming the email brings in orders placed with it before there was an account */
-shop.post("/me/email/code", requireUser, authLimit, async (req, res) => res.json({ ok: true, testCode: await customers.sendCode(req.user) }));
+shop.post("/me/email/code", requireUser, authLimit, async (req, res) => {
+  const limits = [["code-ip", ipOf(req), 20], ["code", req.user.id, 5]];
+  for (const [name, who, max] of limits) await allow(name, who, max, 60, "We've sent you several codes already.");
+  try { res.json({ ok: true, testCode: await customers.sendCode(req.user) }); }
+  catch (e) { for (const [name, who] of limits) await giveBack(name, who); throw e; } // nothing was sent
+});
 shop.post("/me/email/confirm", requireUser, authLimit, async (req, res) => {
   const { code } = check(z.object({ code: z.string().trim().regex(/^\d{6}$/, "Enter the 6 digits from the email") }), req.body);
   await customers.checkCode(req.user, code);
@@ -207,8 +227,10 @@ shop.delete("/me/phones/:phone", requireUser, async (req, res) => {
 });
 shop.post("/me/password", requireUser, authLimit, async (req, res) => {
   const d = check(z.object({ current: z.string().max(200), password: s.password }), req.body);
+  await beforePasswordChange(req.user.id);
   const [u] = await query("select password_hash from users where id = $1", [req.user.id]);
   if (!(await checkPassword(d.current, u.password_hash))) throw bad("Your current password isn't right", { fields: { current: "Not right" } });
+  await afterPasswordChange(req.user.id);
   await query("update users set password_hash = $1 where id = $2", [await hashPassword(d.password), req.user.id]);
   await query("delete from sessions where user_id = $1", [req.user.id]); // sign out everywhere else
   await startSession(res, req.user.id);
@@ -257,12 +279,32 @@ const reload = async o => show(await orders.getOrder(o.number));
 /* Signed-in buyers see their own orders; guests send the private token from their order link */
 const mine = req => orders.getOrderFor(req.params.number, { user: req.user, token: req.get("x-order-token") });
 
-shop.post("/orders", formLimit, async (req, res) => res.status(201).json(await show(await orders.placeOrder(check(s.order, req.body), req.user))));
-shop.post("/orders/track", authLimit, async (req, res) => {
-  const d = check(z.object({ number: z.string().trim().toUpperCase().max(20), email: s.email }), req.body);
-  const [o] = await query("select number from orders where number = $1 and email = $2", [d.number.replace(/^#/, ""), d.email]);
+shop.post("/orders", formLimit, async (req, res) => {
+  const d = check(s.order, req.body);
+  await allow("order", ipOf(req), 40, 60, "Too many orders from your connection.");
+  res.status(201).json(await show(await orders.placeOrder(d, req.user)));
+});
+/* An order number and its email are easy to come by, so they only show where the order is. Changing
+   it, or seeing who bought it, takes the account or the private link. */
+async function findTracked(req) {
+  const d = check(z.object({ number: z.string().trim().toUpperCase().max(30).transform(n => n.replace(/[^A-Z0-9]/g, "")), email: s.email }), req.body);
+  const tries = [["track-ip", ipOf(req), 20], ["track", d.number, 10]];
+  for (const [name, who, max] of tries) await allow(name, who, max, 60);
+  const [o] = await query("select number from orders where number = $1 and email = $2", [d.number, d.email]);
   if (!o) throw new HttpError(404, "We couldn't find an order with that number and email");
-  res.json(await reload(o));
+  for (const [name, who] of tries) await giveBack(name, who);
+  return orders.getOrder(o.number);
+}
+shop.post("/orders/track", authLimit, async (req, res) => {
+  const o = await findTracked(req);
+  res.json({ ...orders.trackedOrder(o), mine: !!req.user && o.user_id === req.user.id });
+});
+/* The private link goes to the order's own email, never to the screen */
+shop.post("/orders/track/link", authLimit, async (req, res) => {
+  const o = await findTracked(req);
+  await allow("link", o.number, 3, 60, "We've already emailed this link a few times. Please check your inbox and spam.");
+  mail.orderLink(o);
+  res.json({ ok: true });
 });
 shop.get("/orders/:number", async (req, res) => res.json(await show(await mine(req))));
 shop.get("/orders/:number/invoice", invoiceLimit, async (req, res) => {
