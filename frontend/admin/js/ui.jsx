@@ -8,13 +8,13 @@ const inr = n => "₹" + Number(n || 0).toLocaleString("en-IN");
 const when = d => new Date(d).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 const day = d => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
-/* Calls /api/admin by default. Throws an Error with .fields and .code from the server. */
+/* Calls /api/admin by default. API_URL is filled in by bundle.js: blank, or the backend's own address. Throws an Error with .fields and .code from the server. */
 async function api(method, path, body) {
   const form = body instanceof FormData;
   let res;
   try {
-    res = await fetch(path.startsWith("/api") ? path : "/api/admin" + path, {
-      method, headers: body && !form ? { "Content-Type": "application/json" } : {}, body: form ? body : body && JSON.stringify(body),
+    res = await fetch(API_URL + (path.startsWith("/api") ? path : "/api/admin" + path), {
+      method, credentials: "include", headers: body && !form ? { "Content-Type": "application/json" } : {}, body: form ? body : body && JSON.stringify(body),
     });
   } catch (e) { throw new Error("Can't reach the server. Is it running?"); }
   if (method !== "GET" && path.startsWith("/products")) forgetCatalogue();
@@ -169,7 +169,7 @@ function Search({ value, onChange, label }) {
 const rowLink = to => ({ className: "is-link", onClick: e => { if (!e.target.closest("a, button, input, label") && !String(window.getSelection())) go(to); } });
 const initialsOf = name => name.trim().split(/\s+/).map(w => w[0]).filter((_, i, all) => i === 0 || i === all.length - 1).join("").toUpperCase() || "?";
 const showPhone = p => /^\d{10}$/.test(p) ? "+91 " + p.slice(0, 5) + " " + p.slice(5) : p;
-const csv = path => ({ href: "/api/admin" + path, download: "" });
+const csv = path => ({ href: API_URL + "/api/admin" + path, download: "" });
 
 /* Pictures of the pieces in an order */
 function Thumbs({ items, max = 3 }) {

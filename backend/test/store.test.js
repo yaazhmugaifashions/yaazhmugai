@@ -506,3 +506,20 @@ test("admin sees one customer per email, and can correct an address before shipp
   assert.equal((await admin("PUT", `/api/admin/orders/${number}/address`, ADDRESS)).status, 409);
   assert.equal((await admin("GET", "/api/admin/customers/nobody@example.com")).status, 404);
 });
+
+test("the shop may call this server from its own address, and no other site may", async () => {
+  const ask = (origin, method = "GET", path = "/api/store") => fetch(base + path, { method, headers: { origin, ...(method === "OPTIONS" && { "access-control-request-method": "PUT" }) } });
+  const shop = "http://localhost:3000";
+  const ok = await ask(shop);
+  assert.deepEqual([ok.headers.get("access-control-allow-origin"), ok.headers.get("access-control-allow-credentials")], [shop, "true"]);
+  assert.match(ok.headers.get("vary"), /Origin/);
+  const refused = await ask(shop, "GET", "/api/admin/counts");
+  assert.deepEqual([refused.status, refused.headers.get("access-control-allow-origin")], [401, shop], "the page can read why it was refused");
+  const first = await ask(shop, "OPTIONS", "/api/admin/products/1");
+  assert.equal(first.status, 204);
+  for (const m of ["POST", "PUT", "PATCH", "DELETE"]) assert.ok(first.headers.get("access-control-allow-methods").includes(m), m);
+  assert.match(first.headers.get("access-control-allow-headers"), /Content-Type, X-Order-Token/);
+  for (const origin of ["https://evil.example", "http://localhost:3000.evil.example", "null"]) for (const method of ["GET", "OPTIONS"]) {
+    assert.equal((await ask(origin, method)).headers.get("access-control-allow-origin"), null, `${method} from ${origin}`);
+  }
+});

@@ -43,6 +43,18 @@ export function sameOrigin(req, res, next) {
   next();
 }
 
+/* When the shop is on another host (Vercel), its pages call this server directly at its own address.
+   Browsers only allow that if we say so. Only the shop itself may, and with its sign-in cookie. */
+export function shopMayCall(req, res, next) {
+  res.vary("Origin");
+  if (req.headers.origin !== config.siteUrl.toLowerCase()) return next();
+  res.set({ "Access-Control-Allow-Origin": req.headers.origin, "Access-Control-Allow-Credentials": "true" });
+  if (req.method !== "OPTIONS") return next();
+  // the browser asks before most calls; it may remember the answer for two hours
+  res.set({ "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE", "Access-Control-Allow-Headers": "Content-Type, X-Order-Token", "Access-Control-Max-Age": "7200" });
+  res.status(204).end();
+}
+
 export function errorHandler(err, req, res, next) {
   if (res.headersSent) return next(err);
   if (err.extra?.retryAfter) res.set("Retry-After", String(err.extra.retryAfter));

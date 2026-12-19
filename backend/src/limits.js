@@ -18,7 +18,7 @@ let warned = false;
 export function ipOf(req) {
   if (config.production && !warned && req.headers["x-vercel-id"] && !(config.trustProxy >= 2)) {
     warned = true;
-    console.warn("TRUST_PROXY should be 2 when the shop is on Vercel. Until then all visitors share one limit on tries.");
+    console.warn("Visitors are coming through Vercel, so they all share one limit on tries. Set API_URL in Vercel (see the README), or TRUST_PROXY=2 here.");
   }
   return ipKeyGenerator(req.ip || "unknown");
 }

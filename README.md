@@ -66,6 +66,19 @@ every minute. Its root directory is this whole folder, not `backend`. Then, in V
 On the backend, set `SITE_URL` to the shop's address on Vercel (sign-in and orders are refused from any other) and
 `TRUST_PROXY=2`, because visitors now come through Vercel as well. Nothing secret goes in Vercel.
 
+**If the backend's host answers 429 (too many requests).** It sees every visitor as Vercel, so they all share its limit
+(Hostinger does this). Let pages call the backend directly instead, in this order:
+
+1. Put the latest code on the backend.
+2. Give the backend an address under the shop's domain, such as `https://api.yaazhmugai.com`, with its own DNS record and
+   SSL certificate. It has to be the same domain, or customers couldn't stay signed in. Check that `/api/health` opens there.
+   If this replaces the backend's old address, change `BACKEND_URL` in Vercel too.
+3. On the backend set `TRUST_PROXY=1`: visitors no longer come through Vercel. `SITE_URL` stays the shop's address.
+4. In Vercel add `API_URL` with that address and deploy again. If it doesn't work, the build stops and the live shop stays as it was.
+5. In Razorpay, change the webhook to `https://api.yaazhmugai.com/api/webhooks/razorpay`. Its secret stays the same.
+
+Everyone has to sign in once more afterwards. To go back, remove `API_URL` and deploy again.
+
 The "Today" page in the admin panel lists whatever is still on a dummy value.
 
 ## What the admin panel does

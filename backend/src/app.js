@@ -6,7 +6,7 @@ import helmet from "helmet";
 import compression from "compression";
 import { config, live, FRONTEND_DIR } from "./config.js";
 import { query } from "./db.js";
-import { errorHandler, notFound, sameOrigin, HttpError } from "./http.js";
+import { errorHandler, notFound, sameOrigin, shopMayCall, HttpError } from "./http.js";
 import { loadUser } from "./auth.js";
 import { UPLOADS_DIR } from "./storage.js";
 import { validWebhook } from "./razorpay.js";
@@ -53,7 +53,7 @@ export function createApp() {
   });
 
   const api = express.Router();
-  api.use((req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
+  api.use((req, res, next) => { res.set("Cache-Control", "no-store"); next(); }, shopMayCall);
   api.get("/health", async (req, res) => { await query("select 1"); res.json({ ok: true }); });
   api.use(sameOrigin, express.json({ limit: "1mb" }), loadUser);
   api.use("/admin", admin);

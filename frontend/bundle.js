@@ -17,23 +17,24 @@ const REACT = ["react/umd/react.production.min.js", "react-dom/umd/react-dom.pro
 
 const made = new Map();
 /* Returns { code, etag } for a path in SITES, or null for any other path.
+   api is the backend's address when pages call it directly; blank means the page's own address.
    If a file has a mistake, error says where and the code shows it on the page. */
-async function bundle(url) {
+async function bundle(url, api = "") {
   if (!SITES[url]) return null;
   const files = SITES[url].map(f => path.join(ROOT, f));
-  const key = (await Promise.all(files.map(async f => (await fs.promises.stat(f)).mtimeMs))).join();
+  const key = (await Promise.all(files.map(async f => (await fs.promises.stat(f)).mtimeMs))).join() + api;
   const last = made.get(url);
   if (last && last.key === key) return last.result;
-  const result = build(files);
+  const result = build(files, api);
   made.set(url, { key, result });
   return result;
 }
 
-async function build(files) {
+async function build(files, api) {
   const read = list => Promise.all(list.map(f => fs.promises.readFile(f, "utf8")));
   const sources = await read(files);
   let app, error;
-  try { app = (await esbuild.transform(sources.join("\n"), { loader: "jsx", format: "iife", target: "es2020", minify: true, charset: "utf8" })).code; }
+  try { app = (await esbuild.transform(sources.join("\n"), { loader: "jsx", format: "iife", target: "es2020", minify: true, charset: "utf8", define: { API_URL: JSON.stringify(api) } })).code; }
   catch (e) {
     // name the file and line, not the line in the joined text
     const at = e.errors && e.errors[0] && e.errors[0].location;

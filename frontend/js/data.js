@@ -6,12 +6,13 @@
 let SETTINGS = {}, CATEGORIES = [], EDITS = [], HUES = [], PRODUCTS = [], PUBLIC_COUPONS = [];
 let ALL_SIZES = [], MAXI_LENGTHS = [], FEEDING_OPTIONS = [], STATES = [];
 
-/* Throws an Error with the server's message, plus .fields and .code when it sends them */
+/* API_URL is filled in by bundle.js: blank, or the backend's own address.
+   Throws an Error with the server's message, plus .fields and .code when it sends them */
 async function api(method, path, body, token) {
   let res;
   try {
-    res = await fetch("/api" + path, {
-      method,
+    res = await fetch(API_URL + "/api" + path, {
+      method, credentials: "include",
       headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...(token ? { "X-Order-Token": token } : {}) },
       body: body && JSON.stringify(body),
     });
@@ -24,7 +25,7 @@ async function api(method, path, body, token) {
 /* Fetched first, then saved, so a problem shows as a message instead of a broken file */
 async function downloadInvoice(order) {
   let res;
-  try { res = await fetch(`/api/orders/${order.id}/invoice`, { headers: { "X-Order-Token": order.token } }); }
+  try { res = await fetch(`${API_URL}/api/orders/${order.id}/invoice`, { credentials: "include", headers: { "X-Order-Token": order.token } }); }
   catch (e) { throw new Error("We can't reach the store right now. Check your connection and try again."); }
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "We couldn't make your invoice. Please try again.");
   const url = URL.createObjectURL(await res.blob());
