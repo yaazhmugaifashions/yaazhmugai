@@ -129,6 +129,47 @@ admin.get("/products", async (req, res) => {
     outCount: variants.filter(v => !v.stock).length, lowCount: variants.filter(v => v.stock > 0 && v.stock <= lowStockAt).length,
   })));
 });
+/* Every product as a spreadsheet, to check prices and stock at a glance */
+admin.get("/products.csv", async (req, res) => {
+  const [list, categories, occasions] = await Promise.all([getProducts({ admin: true }), getCategories(), getOccasions()]);
+  const nameOf = (all, id) => (all.find(x => x.id === id) || {}).name || "";
+  const STATUS = { active: "On sale", draft: "Draft", archived: "Archived" };
+  sendCsv(res, "products",
+    ["Code", "Name", "Category", "Occasion", "Colour family", "Fabric", "Price", "MRP", "Status", "Colours", "Sizes", "Lengths", "Feeding zips", "In stock", "Sold out options", "Photos", "New arrival", "Bestseller", "Web address", "Added"],
+    list.map(p => [p.id, p.name, nameOf(categories, p.category), nameOf(occasions, p.edit), p.hue, p.fabric, p.price, p.mrp ?? "", STATUS[p.status] || p.status,
+      p.colors.map(c => c.name).join("; "), p.sizes.join("; "), (p.lengths || []).join("; "), p.feeding ? "Yes" : "No",
+      p.variants.reduce((n, v) => n + v.stock, 0), p.variants.filter(v => !v.stock).length, p.images.length,
+      p.tags.includes("new") ? "Yes" : "No", p.tags.includes("bestseller") ? "Yes" : "No", `${config.siteUrl}/#/product/${p.slug}`, csvDate(p.added)]));
+});
+
+/* One change to many products, in one go: either all of them change or none */
+admin.post("/products/bulk", async (req, res) => {
+  const d = check(s.bulkProducts, req.body);
+  const ids = [...new Set(d.ids)];
+  if (d.action === "delete") {
+    const photos = await query("select path from product_images where product_id = any($1)", [ids]);
+    const gone = await query("delete from products where id = any($1) returning id", [ids]);
+    await removePhotos(photos.map(p => p.path));
+    return res.json({ changed: gone.length });
+  }
+  if (d.action === "category" && !(await getCategories()).some(c => c.id === d.value)) throw notFound("Category");
+  if (d.action === "occasion" && d.value && !(await getOccasions()).some(c => c.id === d.value)) throw notFound("Occasion");
+  const SET = {
+    status: "status = $2", category: "category_id = $2", occasion: "occasion_id = $2", hue: "hue = $2",
+    tag: "tags = case when $2 = any(tags) then tags else tags || $2::text end", untag: "tags = array_remove(tags, $2::text)",
+  };
+  let changed;
+  if (d.action === "price") {
+    // whole rupees, never below ₹1. An MRP that is no longer above the price is dropped, so no offer is shown.
+    const next = { set: "$2::numeric", up: "round(price * (1 + $2::numeric / 100))", down: "round(price * (1 - $2::numeric / 100))" }[d.how];
+    changed = await query(`update products p set price = n.price, mrp = case when p.mrp > n.price then p.mrp end, updated_at = now()
+                           from (select id, greatest(1, ${next})::int as price from products where id = any($1)) n where p.id = n.id returning p.id`, [ids, d.by]);
+  } else {
+    changed = await query(`update products set ${SET[d.action]}, updated_at = now() where id = any($1) returning id`, [ids, d.value || null]);
+  }
+  res.json({ changed: changed.length });
+});
+
 const oneProduct = async id => { const [p] = await getProducts({ admin: true, id }); if (!p) throw notFound("Product"); return p; };
 admin.get("/products/:id", async (req, res) => res.json(await oneProduct(req.params.id)));
 admin.post("/products", async (req, res) => res.status(201).json(await oneProduct(await saveProduct(null, check(s.product, req.body)))));

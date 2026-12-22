@@ -9,7 +9,8 @@ const showing = { active: p => p.status === "active", draft: p => p.status === "
 
 function ProductsPage({ stock, route }) {
   const { opt } = useAdmin();
-  const { data, error } = useLoad("/products");
+  const { data, error, load } = useLoad("/products");
+  const [picked, setPicked] = useState([]);
   const { q = "", cat = "", show = "" } = route.query;
   if (!data) return <Loading error={error} />;
   const term = q.toLowerCase();
@@ -19,7 +20,13 @@ function ProductsPage({ stock, route }) {
   const to = patch => go(`/${stock ? "stock" : "products"}?` + new URLSearchParams(Object.entries({ q, cat, show, ...patch }).filter(([, v]) => v)));
   return (
     <>
-      <Head title={stock ? "Stock" : "Products"} text={stock ? "Open a product to change its counts." : ""}><a className="btn btn--main" href="#/products/new"><Icon name="plus" size={18} />Add product</a></Head>
+      <Head title={stock ? "Stock" : "Products"} text={stock ? "Open a product to change its counts." : "Tick products to change many at once."}>
+        <div className="btns">
+          <a className="btn" {...csv("/products.csv")}><Icon name="down" size={18} />Spreadsheet</a>
+          <a className="btn" href="#/products/bulk"><Icon name="photo" size={18} />Add many</a>
+          <a className="btn btn--main" href="#/products/new"><Icon name="plus" size={18} />Add product</a>
+        </div>
+      </Head>
       <Tabs label="Show" at={show} onPick={v => to({ show: v })} tabs={SHOWS.map(([id, label]) => [id, label, id ? data.filter(showing[id]).length : data.length])} />
       <div className="bar">
         <Search label="Name, product code or fabric" value={q} onChange={v => to({ q: v })} />
@@ -27,11 +34,12 @@ function ProductsPage({ stock, route }) {
       </div>
       {!list.length ? <Empty icon="products" title={data.length ? "No products here" : "No products yet"} text={data.length ? "Try another tab, category or search." : "Add the first one with its photos, sizes and stock."}>{data.length > 0 && <button className="btn" onClick={() => go(stock ? "/stock" : "/products")}>Show everything</button>}</Empty> : (
         <div className="table-wrap"><table className="flow">
-          <thead><tr><th>Product</th><th>Category</th>{!stock && <th className="num">Price</th>}<th className="num">In stock</th><th>Options</th><th>Status</th></tr></thead>
+          <thead><tr><th className="tick-cell"><input type="checkbox" aria-label="Choose every product shown" checked={list.every(p => picked.includes(p.id))} onChange={e => setPicked(e.target.checked ? [...new Set([...picked, ...list.map(p => p.id)])] : picked.filter(id => !list.some(p => p.id === id)))} /></th><th>Product</th><th>Category</th>{!stock && <th className="num">Price</th>}<th className="num">In stock</th><th>Options</th><th>Status</th></tr></thead>
           <tbody>{list.map(p => {
-            const page = `/products/${p.id}${stock ? "?at=stock" : ""}`;
+            const page = `/products/${p.id}${stock ? "?at=stock" : ""}`, row = rowLink(page), on = picked.includes(p.id);
             return (
-              <tr key={p.id} {...rowLink(page)}>
+              <tr key={p.id} {...row} className={row.className + (on ? " is-picked" : "")}>
+                <td className="tick-cell"><input type="checkbox" aria-label={"Choose " + p.name} checked={on} onChange={() => setPicked(on ? picked.filter(id => id !== p.id) : [...picked, p.id])} /></td>
                 <td className="full"><div className="with-thumb"><Thumb p={p} /><div><a href={"#" + page}>{p.name}</a><div className="muted small">{p.id}{!p.images.length && ", no photo yet"}</div></div></div></td>
                 <td>{catName(p.category)}</td>
                 {!stock && <td className="num">{inr(p.price)}{p.mrp && <div className="muted small"><s>{inr(p.mrp)}</s></div>}</td>}
@@ -43,6 +51,7 @@ function ProductsPage({ stock, route }) {
           })}</tbody>
         </table></div>
       )}
+      {picked.length > 0 && <BulkBar picked={picked} list={data} onClear={() => setPicked([])} onDone={gone => { if (gone) setPicked([]); load(); }} />}
     </>
   );
 }
@@ -55,8 +64,9 @@ const toForm = p => ({
   status: p.status, position: p.position, colors: p.colors,
 });
 
-function ProductPage({ id, at }) {
+function ProductPage({ id, at, from }) {
   const { opt } = useAdmin();
+  if (id === "new" && from) return <CopyOf key={from} id={from} />;
   if (id === "new") {
     const blank = {
       name: "", slug: "", category: (opt.categories[0] || {}).id || "", edit: "", hue: "neutral", fabric: "", price: "", mrp: "", description: "", details: "", care: "", tags: ["new"],
@@ -65,6 +75,13 @@ function ProductPage({ id, at }) {
     return <Editor key="new" initial={blank} />;
   }
   return <SavedProduct key={id} id={id} at={at} />;
+}
+
+/* A new product that starts with another's details. Photos and stock aren't copied. */
+function CopyOf({ id }) {
+  const { data: p, error } = useLoad("/products/" + id);
+  if (!p) return <Loading error={error} />;
+  return <Editor key={"copy" + id} copyOf={p} initial={{ ...toForm(p), name: p.name + " (copy)", slug: "", status: "draft", colors: p.colors.map(({ name, hex, accent }) => ({ name, hex, accent })) }} />;
 }
 
 function SavedProduct({ id, at }) {
@@ -81,7 +98,7 @@ function SavedProduct({ id, at }) {
   );
 }
 
-function Editor({ product, initial, onSaved, children }) {
+function Editor({ product, copyOf, initial, onSaved, children }) {
   const { opt, toast } = useAdmin();
   const [f, setF] = useState(initial);
   const [saved, setSaved] = useState(initial);
@@ -112,8 +129,11 @@ function Editor({ product, initial, onSaved, children }) {
   return (
     <form onSubmit={e => { e.preventDefault(); save(); }} noValidate>
       <Head title={product ? product.name : "New product"} back={["#/products", "Products"]} labels={product && <Pill of={P_STATUS} value={saved.status} />}
-        text={product ? `${product.id}, ${product.variants.reduce((n, v) => n + v.stock, 0)} in stock` : "Start with the details. Photos and stock come next."}>
-        {product && saved.status === "active" && <a className="btn" href={"/#/product/" + product.slug} target="_blank" rel="noreferrer"><Icon name="store" size={19} />View in store</a>}
+        text={product ? `${product.id}, ${product.variants.reduce((n, v) => n + v.stock, 0)} in stock` : copyOf ? `A copy of ${copyOf.name}. Change what's different, then add its photos and stock.` : "Start with the details. Photos and stock come next."}>
+        {product && <div className="btns">
+          <a className="btn" href={"#/products/new?from=" + product.id} title="Start a new product with these details"><Icon name="plus" size={19} />Make a copy</a>
+          {saved.status === "active" && <a className="btn" href={"/#/product/" + product.slug} target="_blank" rel="noreferrer"><Icon name="store" size={19} />View in store</a>}
+        </div>}
       </Head>
 
       {children && <div className="stack" style={{ marginBottom: 20 }}>{children}</div>}

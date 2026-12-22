@@ -33,7 +33,7 @@ function Page({ route }) {
     case "payments": return <PaymentsPage route={route} />;
     case "activity": return <ActivityPage route={route} />;
     case "customers": return second ? <CustomerPage key={second} email={decodeURIComponent(second)} /> : <CustomersPage route={route} />;
-    case "products": return second ? <ProductPage id={second} at={route.query.at} /> : <ProductsPage route={route} />;
+    case "products": return second === "bulk" ? <ImportPage /> : second ? <ProductPage id={second} at={route.query.at} from={route.query.from} /> : <ProductsPage route={route} />;
     case "stock": return <ProductsPage route={route} stock />;
     case "collections": return <CollectionsPage />;
     case "coupons": return <CouponsPage />;
@@ -61,7 +61,7 @@ function Finder({ onClose }) {
     ["Orders", found.orders.map(o => ["#/orders/" + o.number, o.number, `${o.name}, ${inr(o.total)}`, "orders"])],
     ["Customers", found.customers.map(c => ["#/customers/" + encodeURIComponent(c.email), c.name || c.email, c.name ? c.email : "", "customers"])],
     ["Products", found.products.map(p => ["#/products/" + p.id, p.name, inr(p.price), "products"])],
-  ].filter(g => g[1].length) : [["Go to", [["#/orders?status=confirmed", "New orders", "", "orders"], ["#/products/new", "Add a product", "", "plus"], ["#/stock?show=low", "Products running low", "", "stock"], ["#/payments", "Payments and refunds", "", "payments"], ["#/settings", "Settings", "", "settings"]]]];
+  ].filter(g => g[1].length) : [["Go to", [["#/orders?status=confirmed", "New orders", "", "orders"], ["#/products/new", "Add a product", "", "plus"], ["#/products/bulk", "Add many products", "", "photo"], ["#/stock?show=low", "Products running low", "", "stock"], ["#/payments", "Payments and refunds", "", "payments"], ["#/settings", "Settings", "", "settings"]]]];
   const flat = groups.flatMap(g => g[1]);
   useEffect(() => { const el = list.current.querySelector(".is-at"); if (el) el.scrollIntoView({ block: "nearest" }); }, [at, found]);
   const key = e => {

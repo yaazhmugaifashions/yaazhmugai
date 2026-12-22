@@ -325,6 +325,39 @@ test("admin creates a product, adds a photo and stock, and it sells", async () =
   assert.equal((await client()("GET", `/api/orders/${sold.body.id}`, null, track(sold.body))).body.items[0].name, "Test Kurti", "old orders keep their details");
 });
 
+test("admin changes many products at once", async () => {
+  const draft = {
+    name: "Bulk Kurti", category: "kurtis", edit: null, hue: "blue", fabric: "Cotton", price: 1000, mrp: 1100, description: "", details: [], care: "", tags: [],
+    sizes: ["M"], lengths: [], feeding: false, model: "", days: 3, pattern: "plain", status: "draft", position: 0, colors: [{ name: "Blue", hex: "#3344aa", accent: "#ffffff" }],
+  };
+  const a = (await admin("POST", "/api/admin/products", draft)).body;
+  const b = (await admin("POST", "/api/admin/products", { ...draft, name: "Bulk Kurti Two", price: 2000, mrp: null })).body;
+  const ids = [a.id, b.id];
+  const bulk = body => admin("POST", "/api/admin/products/bulk", { ids, ...body });
+  const get = async id => (await admin("GET", "/api/admin/products/" + id)).body;
+
+  assert.equal((await bulk({ action: "status", value: "active" })).body.changed, 2);
+  assert.ok((await client()("GET", "/api/store")).body.products.some(p => p.id === b.id), "on sale for shoppers");
+  assert.equal((await bulk({ action: "category", value: "nope" })).status, 404);
+  assert.equal((await bulk({ action: "category", value: "maxi-dresses" })).status, 200);
+  assert.equal((await bulk({ action: "tag", value: "bestseller" })).status, 200);
+  assert.equal((await bulk({ action: "tag", value: "bestseller" })).status, 200);
+  assert.deepEqual((await get(a.id)).tags, ["bestseller"], "a tag isn't added twice");
+  assert.equal((await bulk({ action: "price", how: "up", by: 20 })).status, 200);
+  let p = await get(a.id);
+  assert.equal(p.price, 1200);
+  assert.equal(p.mrp, null, "an MRP below the new price is dropped");
+  assert.equal((await get(b.id)).price, 2400);
+  assert.equal((await bulk({ action: "price", how: "down", by: 150 })).status, 400);
+  assert.equal((await bulk({ action: "price", how: "set", by: 799 })).status, 200);
+  assert.equal((await get(b.id)).price, 799);
+  assert.equal((await bulk({ action: "untag", value: "bestseller" })).status, 200);
+  assert.equal((await bulk({ action: "occasion", value: null })).status, 200);
+  assert.match((await admin("GET", "/api/admin/products.csv")).body, /Bulk Kurti Two,Maxi/);
+  assert.equal((await bulk({ action: "delete" })).body.changed, 2);
+  assert.equal((await admin("GET", "/api/admin/products/" + a.id)).status, 404);
+});
+
 test("the policy pages can be read without a script and use the store's settings", async () => {
   const guest = client();
   const { body: opt } = await admin("GET", "/api/admin/options");

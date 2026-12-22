@@ -69,6 +69,19 @@ export const product = z.object({
   colors: z.array(z.object({ id: z.number().int().optional(), name: text(40, "Name each colour"), hex, accent: hex })).min(1, "Add at least one colour").max(20),
 }).refine(p => !p.mrp || p.mrp > p.price, { path: ["mrp"], message: "MRP must be higher than the price, or blank" });
 
+/* One change to many products at once, from the product list */
+const chosen = { ids: z.array(z.string().max(40)).min(1, "Choose at least one product").max(1000) };
+export const bulkProducts = z.discriminatedUnion("action", [
+  z.object({ ...chosen, action: z.literal("status"), value: z.enum(["active", "draft", "archived"]) }),
+  z.object({ ...chosen, action: z.literal("category"), value: text(60, "Pick a category") }),
+  z.object({ ...chosen, action: z.literal("occasion"), value: z.string().max(60).nullish() }),
+  z.object({ ...chosen, action: z.literal("hue"), value: oneOf(HUES.map(h => h.id)) }),
+  z.object({ ...chosen, action: z.enum(["tag", "untag"]), value: z.enum(TAGS) }),
+  z.object({ ...chosen, action: z.literal("price"), how: z.enum(["set", "up", "down"]), by: z.coerce.number().positive("Enter an amount").max(1_000_000) })
+    .refine(p => p.how === "set" ? Number.isInteger(p.by) : p.how === "up" || p.by < 100, { path: ["by"], message: "Use whole rupees, or a percentage under 100" }),
+  z.object({ ...chosen, action: z.literal("delete") }),
+]);
+
 export const images = z.array(z.object({ id: z.number().int(), colorId: z.number().int().nullable(), alt: optional(200) })).max(100);
 
 export const stock = z.object({

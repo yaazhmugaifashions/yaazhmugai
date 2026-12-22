@@ -11,7 +11,7 @@ const ROOT = __dirname;
 const SITES = {
   "/app.js": ["js/data.js", "js/policies.js", "js/art.jsx", "js/store.jsx", "js/components.jsx", "js/pages/home.jsx", "js/pages/shop.jsx", "js/pages/product.jsx", "js/pages/cart.jsx",
     "js/pages/checkout.jsx", "js/pages/order.jsx", "js/pages/wishlist.jsx", "js/pages/profile.jsx", "js/pages/story.jsx", "js/pages/help.jsx", "js/app.jsx"],
-  "/admin/app.js": ["admin/js/ui.jsx", "js/art.jsx", "admin/js/payments.jsx", "admin/js/orders.jsx", "admin/js/order.jsx", "admin/js/products.jsx", "admin/js/store.jsx", "admin/js/app.jsx"],
+  "/admin/app.js": ["admin/js/ui.jsx", "js/art.jsx", "admin/js/payments.jsx", "admin/js/orders.jsx", "admin/js/order.jsx", "admin/js/products.jsx", "admin/js/bulk.jsx", "admin/js/import-tools.jsx", "admin/js/import.jsx", "admin/js/store.jsx", "admin/js/app.jsx"],
 };
 const REACT = ["react/umd/react.production.min.js", "react-dom/umd/react-dom.production.min.js"].map(f => path.join(ROOT, "node_modules", f));
 

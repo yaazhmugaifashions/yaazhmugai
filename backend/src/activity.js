@@ -22,6 +22,16 @@ const LINES = [
   [/^POST \/payments\/check$/, () => "Checked payments with Razorpay"],
   [/^PUT \/products\/([^/]+)\/stock$/, m => `Changed the stock of ${m[1]}`],
   [/^\w+ \/products\/([^/]+)\/images/, m => `Changed the photos of ${m[1]}`],
+  [/^POST \/products\/bulk$/, (m, b) => {
+    const n = (b.ids || []).length, them = `${n} product${n === 1 ? "" : "s"}`;
+    const what = {
+      status: `Set ${them} to ${{ active: "on sale", draft: "draft", archived: "archived" }[b.value]}`, category: `Moved ${them} to ${b.value}`,
+      occasion: b.value ? `Set the occasion of ${them} to ${b.value}` : `Took the occasion off ${them}`, hue: `Set the colour family of ${them} to ${b.value}`,
+      tag: `Marked ${them} as ${b.value}`, untag: `Took ${b.value} off ${them}`, delete: `Deleted ${them}`,
+      price: b.how === "set" ? `Set the price of ${them} to ${inr(b.by)}` : `${b.how === "up" ? "Raised" : "Lowered"} the price of ${them} by ${b.by}%`,
+    };
+    return what[b.action];
+  }],
   [/^POST \/products$/, (m, b) => `Added the product ${b.name}`],
   [/^PUT \/products\/([^/]+)$/, (m, b) => `Edited the product ${b.name || m[1]}`],
   [/^DELETE \/products\/([^/]+)$/, m => `Deleted the product ${m[1]}`],
