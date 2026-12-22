@@ -7,6 +7,7 @@
    With it, pages call the backend directly. Otherwise the backend's host sees every visitor as Vercel,
    and its limit on visits is shared by all of them. */
 
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { bundle, SITES } = require("./bundle");
@@ -77,9 +78,13 @@ async function main() {
     if (!page.includes(early)) throw new Error("index.html no longer has the early request for /api/store. Update build.js to match.");
     fs.writeFileSync(file, page.replace(early, `<link rel="preload" href="${api}/api/store" as="fetch" crossorigin="use-credentials" />`));
   }
+  // Vercel tells a returning browser "not modified" when a page's file is the same, without sending the headers again,
+  // so the browser would keep an old Content-Security-Policy. This mark changes the file whenever the headers change.
+  const headers = headersFor(api), mark = crypto.createHash("sha1").update(JSON.stringify(headers)).digest("hex").slice(0, 12);
+  for (const page of COPY.filter(f => f.endsWith(".html"))) fs.appendFileSync(path.join(FILES, page), `<!-- headers ${mark} -->\n`);
   const routes = [
     { src: `^/((?:api|uploads)/.*|(?:${PAGES.join("|")})/?)$`, dest: `${backend}/$1` },
-    { src: "^/.*$", headers: headersFor(api), continue: true },
+    { src: "^/.*$", headers, continue: true },
     { src: "^/admin/?$", dest: "/admin/index.html" },
     { handle: "filesystem" },
   ];
