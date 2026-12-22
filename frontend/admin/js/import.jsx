@@ -18,7 +18,7 @@ const blankRow = over => ({
   productId: null, slug: "", sent: 0, stocked: false, state: "ready", note: "", ...over,
 });
 const startingValues = opt => ({
-  category: "", price: "", mrp: "", stock: "", stocks: {}, colour: "", hue: "", fabric: "", occasion: "",
+  category: "", price: "", mrp: "", stock: "", stocks: {}, colour: "", hex: "", hue: "", fabric: "", occasion: "",
   sizes: opt.sizes.slice(0, 6), lengths: [], feeding: false, tags: ["new"], description: "", details: "", care: "", model: "", status: "draft",
 });
 
@@ -32,22 +32,34 @@ function loadImport() {
 }
 
 /* With no photo to look at, a colour called Navy still gets a navy swatch */
-const namedHex = (r, d) => COLOUR_NAMES.find(c => squash(c[0]) === squash(r.colour ?? d.colour))?.[1];
+const namedHex = (r, d) => knownColour(r.colour ?? d.colour)?.[1];
+/* A shade someone chose, for this product or as the starting colour */
+const chosenHex = (r, d) => r.hex ?? (r.colour === null && d.colour && d.hex ? d.hex : null);
+/* A colour's name typed, pasted or read from a sheet. A shade chosen earlier stays with a name of the shop's own,
+   but Navy typed over a chosen pink turns navy. */
+const renamed = (hex, name) => name ? { colour: name, hex: hex && knownColour(name) ? knownColour(name)[1] : hex || null } : { colour: null, hex: null };
+/* The shade in use: a chosen one, or the photo's, unless the colour's name says something quite different */
+const shadeOf = (r, d) => {
+  const named = namedHex(r, d), seen = r.hexGuess;
+  return chosenHex(r, d) ?? (seen && named && colourGap(rgbOf(seen), rgbOf(named)) > 130 ? named : seen ?? named ?? null);
+};
 /* What a product ends up with: its own value, or else the starting value */
 function valueOf(r, k, d) {
   if (k === "colour") return r.colour ?? (d.colour || r.colourGuess || "");
-  if (k === "hue") return r.hue ?? (d.hue || r.hueGuess || (r.hex || namedHex(r, d) ? hueOf(r.hex || namedHex(r, d)) : "neutral"));
-  if (k === "hex") return r.hex ?? r.hexGuess ?? namedHex(r, d) ?? "#8a2433";
+  if (k === "hue") { const hex = shadeOf(r, d); return r.hue ?? (d.hue || (hex ? hueOf(hex) : "neutral")); }
+  if (k === "hex") return shadeOf(r, d) ?? "#8a2433";
   return r[k] ?? d[k];
 }
 const wholeNumber = v => v !== "" && v !== null && v !== undefined && Number.isInteger(Number(v)) ? Number(v) : NaN;
 
 const IMPORT_FIELDS = [
-  ["category", "Category"], ["price", "Price"], ["mrp", "MRP"], ["options", "Sizes, lengths and zips"], ["stock", "Stock in each size"], ["colour", "Colour name"], ["hue", "Colour family"],
+  ["category", "Category"], ["price", "Price"], ["mrp", "MRP"], ["options", "Sizes, lengths and zips"], ["stock", "Stock in each size"], ["colour", "Colour"], ["hue", "Colour family"],
   ["fabric", "Fabric"], ["occasion", "Occasion"], ["tags", "Labels"],
   ["description", "Description"], ["details", "Details"], ["care", "Care"], ["model", "Model note"],
 ];
 const IMPORT_FIRST = ["category", "price", "mrp", "options", "stock"]; // the rest wait behind "More details"
+/* A product's photos, for taking a colour from. The full photo if this page can see it, or else its small picture. */
+const photosFor = (keys, files, thumbs) => keys.filter(fk => files.current.has(fk) || thumbs[fk]).map(fk => ({ key: fk, thumb: thumbs[fk], file: files.current.get(fk), url: thumbs[fk] }));
 const WIDE_FIELDS = ["options", "stock", "description", "details", "care"];
 /* The columns of the table, in order, with one for each size. Pasting from Excel fills them left to right. */
 const gridOf = sizes => [["name", "Name"], ["category", "Category"], ["price", "Price"], ["mrp", "MRP"], ["stock", "Every size"], ...sizes.map(s => ["size:" + s, isFree(s) ? "Free" : s]), ["colour", "Colour"]];
@@ -201,7 +213,9 @@ function ImportPage() {
         const c = cell("category");
         if (c) { const id = findCategory(c); if (id) row.category = id; else { row.newCategory = tidyName(c); row.category = null; unknown.add(c); } }
         for (const k of ["price", "mrp"]) if (cell(k)) row[k] = moneyOf(cell(k));
-        for (const k of ["colour", "fabric", "description", "care"]) if (cell(k)) row[k] = cell(k);
+        const named = cell("colour");
+        if (named) Object.assign(row, squash(named) === squash(valueOf(row, "colour", d)) ? { colour: named, hex: chosenHex(row, d) } : renamed(row.hex, named));
+        for (const k of ["fabric", "description", "care"]) if (cell(k)) row[k] = cell(k);
         if (cell("details")) row.details = cell("details").split(/\s*[;\n]\s*/).filter(Boolean).join("\n");
         if (/^#?[0-9a-f]{6}$/i.test(cell("hex"))) row.hex = "#" + cell("hex").replace("#", "").toLowerCase();
         const stock = readStock({ sizesText: cell("sizes"), stockText: cell("stock"), perSize: Object.fromEntries(Object.entries(sizes.at).map(([size, i]) => [size, line[i] || ""])) }, opt.sizes);
@@ -436,7 +450,18 @@ function StockBoxes({ value, onChange, base }) {
   );
 }
 
-function ImportField({ k, value, onChange, d, opt, placeholder, base }) {
+/* value: { colour, hex }; shown is the shade it has now, wherever that comes from */
+function ColourField({ value, onChange, placeholder, shown, photos }) {
+  return (
+    <div className="colour-field">
+      <input className="input" aria-label="Colour name" placeholder={placeholder} value={value.colour ?? ""} onChange={e => onChange(renamed(value.hex, e.target.value))} />
+      <ColourButton name={value.colour || (shown ? placeholder : "")} hex={value.hex || shown || knownColour(value.colour)?.[1] || ""} photos={photos} onPick={c => onChange({ colour: c.name, hex: c.hex })}>Choose</ColourButton>
+    </div>
+  );
+}
+
+function ImportField({ k, value, onChange, d, opt, placeholder, base, shown, photos }) {
+  if (k === "colour") return <ColourField value={value} onChange={onChange} placeholder={placeholder} shown={shown} photos={photos} />;
   const num = ["price", "mrp"].includes(k);
   if (k === "stock") return <StockBoxes value={value} onChange={onChange} base={base} />;
   if (["category", "occasion", "hue"].includes(k)) {
@@ -496,6 +521,7 @@ function DetailsStep(p) {
   want.current = [...list.map(r => r.files[0]), ...(openRow ? openRow.files : []), ...rows.map(r => r.files[0])].filter(Boolean);
   useEffect(() => { pump(); });
 
+  const somePhotos = () => photosFor(rows.map(r => r.files[0]).filter(Boolean).slice(0, 12), p.files, thumbs);
   const count = id => id ? rows.filter(tests[id]).length : rows.length;
   const pick = (id, on) => setChosen(s => { const n = new Set(s); on ? n.add(id) : n.delete(id); return n; });
   const pageAll = list.length > 0 && list.every(r => chosen.has(r.id));
@@ -505,6 +531,7 @@ function DetailsStep(p) {
   const setCell = (r, k, raw) => {
     let v = raw;
     if (sizeIn(k)) return change([r.id], x => withSize(x, sizeIn(k), raw, d, opt.sizes));
+    if (k === "colour") return change([r.id], renamed(r.hex, raw));
     if (k === "stock") return change([r.id], { stock: raw === "" ? null : raw, stocks: null });
     if (k === "category") v = raw || null;
     else if (["price", "mrp"].includes(k)) v = raw === "" ? null : raw;
@@ -531,6 +558,7 @@ function DetailsStep(p) {
         else if (sizeIn(k)) { const n = countOf(t); Object.assign(patch, withSize({ ...r, ...patch }, sizeIn(k), Number.isNaN(n) ? null : n, d, opt.sizes)); }
         else if (k === "stock") { const n = countOf(t); patch.stock = Number.isNaN(n) ? null : n; patch.stocks = null; }
         else if (["price", "mrp"].includes(k)) patch[k] = moneyOf(t);
+        else if (k === "colour") Object.assign(patch, renamed(r.hex, t));
         else patch[k] = k === "name" ? t : t || null;
         cells++;
       });
@@ -560,8 +588,8 @@ function DetailsStep(p) {
           <div className="imp-start">
             {IMPORT_FIELDS.filter(([k]) => more || IMPORT_FIRST.includes(k)).map(([k, label]) => (
               <Field key={k} label={label} wide={WIDE_FIELDS.includes(k)} hint={{ stock: "If most products have the same stock, type it here. You can change any product in the table below." + (d.lengths.length || d.feeding ? " The number goes in each length and zip choice of a size." : ""), colour: "Blank: guessed from each photo", hue: "Used by the shop's colour filter", price: "Including taxes" }[k]}>
-                <ImportField k={k} d={d} opt={opt} placeholder={k === "colour" ? "From the photo" : ""} value={k === "options" ? { sizes: d.sizes, lengths: d.lengths, feeding: d.feeding } : k === "stock" ? { sizes: d.sizes, stock: d.stock, stocks: d.stocks } : d[k]}
-                  onChange={v => setD(s => k === "options" ? { ...s, ...v } : k === "stock" ? { ...s, stock: v.stock ?? "", stocks: v.stocks ?? {} } : { ...s, [k]: v })} />
+                <ImportField k={k} d={d} opt={opt} placeholder={k === "colour" ? "From the photo" : ""} value={k === "options" ? { sizes: d.sizes, lengths: d.lengths, feeding: d.feeding } : k === "stock" ? { sizes: d.sizes, stock: d.stock, stocks: d.stocks } : k === "colour" ? { colour: d.colour, hex: d.hex } : d[k]} photos={somePhotos}
+                  onChange={v => setD(s => k === "options" ? { ...s, ...v } : k === "stock" ? { ...s, stock: v.stock ?? "", stocks: v.stocks ?? {} } : k === "colour" ? { ...s, colour: v.colour ?? "", hex: v.hex === undefined ? s.hex : v.hex ?? "" } : { ...s, [k]: v })} />
               </Field>
             ))}
             <div className="full"><button type="button" className="link" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "Fewer details" : "More details: colour, fabric, description, care and labels"}</button></div>
@@ -581,7 +609,7 @@ function DetailsStep(p) {
           <Search label="Name or folder" value={q} onChange={setQ} />
           <select className="input" aria-label="Category" value={cat} onChange={e => setCat(e.target.value)}><option value="">All categories</option>{opt.categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}<option value="none">No category yet</option></select>
         </div>
-        <p className="muted small imp-tip">Type the pieces you have under each size, or one number under "Every size". A dash means that size isn't sold: type a number to add it. Grey numbers are starting values. You can also paste columns copied from Excel.</p>
+        <p className="muted small imp-tip">Type the pieces you have under each size, or one number under "Every size". A dash means that size isn't sold: type a number to add it. Grey numbers are starting values. For the colour, type it or click the small square to search or take it from the photo. You can also paste columns copied from Excel.</p>
         {!shown.length ? <Empty icon="products" title={n ? "Nothing here" : "No products yet"} text={n ? "Try another tab, category or search." : "Choose Add one to type in a product, or upload a filled sheet."} /> : (
           <div className="table-wrap imp-wrap"><table className="imp-grid">
             <thead><tr className="imp-over"><th colSpan={6} /><th colSpan={opt.sizes.length + 1} scope="colgroup">Stock: pieces in each size</th><th colSpan={3} /></tr><tr>
@@ -610,7 +638,7 @@ function DetailsStep(p) {
                     );
                     if (k === "colour") return (
                       <td key={k} className={e.colour ? "has-err" : ""}><div className="imp-colour">
-                        <input type="color" disabled={locked} aria-label="Colour swatch" title={r.hex ? "" : "Guessed from the photo"} value={valueOf(r, "hex", d)} onChange={ev => change([r.id], { hex: ev.target.value })} />
+                        <ColourButton disabled={locked} label={"Choose the colour of " + (r.name || "product " + (i + 1))} name={valueOf(r, "colour", d)} hex={valueOf(r, "hex", d)} photos={() => photosFor(r.files, p.files, thumbs)} onPick={c => change([r.id], { colour: c.name, hex: c.hex })} />
                         <input className="cell" {...cellProps} placeholder={d.colour || r.colourGuess || "Colour"} value={r.colour ?? ""} onChange={ev => setCell(r, k, ev.target.value)} />
                       </div></td>
                     );
@@ -668,15 +696,15 @@ function DetailsStep(p) {
   );
 }
 
-function SetForChosen({ opt, d, change, ids, onClose, toast, rows }) {
+function SetForChosen({ opt, d, change, ids, onClose, toast, rows, files, thumbs }) {
   const [k, setK] = useState("category");
-  const blankFor = key => key === "options" ? { sizes: d.sizes, lengths: d.lengths, feeding: d.feeding } : key === "stock" ? { sizes: opt.sizes, stock: null, stocks: null } : key === "tags" ? d.tags : "";
+  const blankFor = key => key === "options" ? { sizes: d.sizes, lengths: d.lengths, feeding: d.feeding } : key === "stock" ? { sizes: opt.sizes, stock: null, stocks: null } : key === "colour" ? { colour: null, hex: null } : key === "tags" ? d.tags : "";
   const [value, setValue] = useState(blankFor("category"));
   const open = ids.filter(id => !rows.find(r => r.id === id)?.productId);
   const apply = e => {
     e.preventDefault();
     // stock typed for some sizes leaves a product's other sizes as they are
-    const patch = k === "options" ? value : k === "stock" ? r => value.stock !== null || !value.stocks ? { stock: value.stock, stocks: value.stocks } : { stocks: { ...(r.stocks || {}), ...value.stocks } } : { [k]: value === "" && k !== "occasion" ? null : value };
+    const patch = k === "options" || k === "colour" ? value : k === "stock" ? r => value.stock !== null || !value.stocks ? { stock: value.stock, stocks: value.stocks } : { stocks: { ...(r.stocks || {}), ...value.stocks } } : { [k]: value === "" && k !== "occasion" ? null : value };
     change(open, patch);
     toast(`${IMPORT_FIELDS.find(f => f[0] === k)[1]} set for ${open.length.toLocaleString("en-IN")} products`);
     onClose();
@@ -685,7 +713,7 @@ function SetForChosen({ opt, d, change, ids, onClose, toast, rows }) {
     <Dialog title={`Set for ${open.length.toLocaleString("en-IN")} chosen products`} onClose={onClose}>
       <form className="stack" onSubmit={apply}>
         <Field label="What to set"><select className="input" value={k} onChange={e => { setK(e.target.value); setValue(blankFor(e.target.value)); }}>{IMPORT_FIELDS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></Field>
-        <Field label={IMPORT_FIELDS.find(f => f[0] === k)[1]} wide hint={k === "stock" ? "Sizes a product isn't sold in are left out. All blank goes back to the starting values." : ["category", "occasion", "hue", "options", "tags"].includes(k) ? "" : "Leave blank to go back to the starting value"}><ImportField k={k} d={d} opt={opt} value={value} base={() => ""} onChange={v => setValue(k === "stock" ? { ...value, ...v } : v)} /></Field>
+        <Field label={IMPORT_FIELDS.find(f => f[0] === k)[1]} wide hint={k === "stock" ? "Sizes a product isn't sold in are left out. All blank goes back to the starting values." : ["category", "occasion", "hue", "options", "tags"].includes(k) ? "" : "Leave blank to go back to the starting value"}><ImportField k={k} d={d} opt={opt} value={value} base={() => ""} photos={() => photosFor(rows.filter(r => ids.includes(r.id) && r.files.length).slice(0, 12).map(r => r.files[0]), files, thumbs)} onChange={v => setValue(k === "stock" || k === "colour" ? { ...value, ...v } : v)} /></Field>
         <div className="btns"><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn btn--main">Set for {open.length.toLocaleString("en-IN")}</button></div>
       </form>
     </Dialog>
@@ -693,10 +721,10 @@ function SetForChosen({ opt, d, change, ids, onClose, toast, rows }) {
 }
 
 /* One product: its photos, and every detail */
-function ProductWindow({ opt, d, r, rows, setRows, change, removeRows, has, thumbs, problems, exists, list, onGo, onClose, findCategory }) {
+function ProductWindow({ opt, d, r, rows, setRows, change, removeRows, files, has, thumbs, problems, exists, list, onGo, onClose, findCategory }) {
   const at = list.findIndex(x => x.id === r.id);
   const locked = !!r.productId;
-  const set = (k, v) => change([r.id], k === "options" || k === "stock" ? v : { [k]: v === "" && k !== "name" && k !== "occasion" ? null : v });
+  const set = (k, v) => change([r.id], ["options", "stock", "colour"].includes(k) ? v : { [k]: v === "" && k !== "name" && k !== "occasion" ? null : v });
   const photo = (fk, fn) => change([r.id], { files: fn(r.files.filter(x => x !== fk), fk) });
   const splitOff = fk => {
     const fresh = blankRow({ key: "one:" + fk, name: r.name, files: [fk], category: r.category, newCategory: r.newCategory, price: r.price, mrp: r.mrp, stock: r.stock, stocks: r.stocks, sizes: r.sizes, fabric: r.fabric });
@@ -726,12 +754,11 @@ function ProductWindow({ opt, d, r, rows, setRows, change, removeRows, has, thum
           <div className="form">
             <Field label="Name" error={problems.name} wide><input className="input" value={r.name} onChange={e => set("name", e.target.value)} /></Field>
             {IMPORT_FIELDS.map(([k, label]) => {
-              const own = k === "options" ? optionsOf(r, d) : k === "stock" ? { sizes: valueOf(r, "sizes", d), stock: r.stock, stocks: r.stocks } : k === "tags" ? valueOf(r, "tags", d) : ["category", "occasion", "hue"].includes(k) ? (r[k] ?? valueOf(r, k, d) ?? "") : r[k];
+              const own = k === "options" ? optionsOf(r, d) : k === "stock" ? { sizes: valueOf(r, "sizes", d), stock: r.stock, stocks: r.stocks } : k === "colour" ? { colour: r.colour, hex: r.hex } : k === "tags" ? valueOf(r, "tags", d) : ["category", "occasion", "hue"].includes(k) ? (r[k] ?? valueOf(r, k, d) ?? "") : r[k];
               const ph = k === "colour" ? (d.colour || r.colourGuess || "") : ["category", "occasion", "hue", "options", "stock", "tags"].includes(k) ? "" : String(d[k] ?? "");
               return (
                 <Field key={k} label={label} error={k === "options" ? problems.sizes : problems[k]} wide={WIDE_FIELDS.includes(k)} hint={k === "stock" ? `${piecesOf(r, d).toLocaleString("en-IN")} pieces in all${valueOf(r, "lengths", d).length || valueOf(r, "feeding", d) ? ". The number goes in each length and zip choice of a size." : ""}` : ""}>
-                  {k === "colour" ? <div className="imp-colour imp-colour--big"><input type="color" value={valueOf(r, "hex", d)} onChange={e => change([r.id], { hex: e.target.value })} /><ImportField k={k} d={d} opt={opt} placeholder={ph} value={own} onChange={v => set(k, v)} /></div>
-                    : <ImportField k={k} d={d} opt={opt} placeholder={ph} value={own} base={size => size ? String(stockFor({}, size, d)) : String(d.stock ?? "")} onChange={v => set(k, v)} />}
+                  <ImportField k={k} d={d} opt={opt} shown={valueOf(r, "hex", d)} photos={() => photosFor(r.files, files, thumbs)} placeholder={ph} value={own} base={size => size ? String(stockFor({}, size, d)) : String(d.stock ?? "")} onChange={v => set(k, v)} />
                 </Field>
               );
             })}

@@ -193,7 +193,7 @@ function Dialog({ title, onClose, children, finder }) {
     const before = document.activeElement;
     const first = box.current.querySelector("input, select, textarea, button");
     if (first) first.focus();
-    const on = e => e.key === "Escape" && onClose();
+    const on = e => { if (e.key === "Escape" && [...document.querySelectorAll(".dialog")].pop() === box.current) onClose(); }; // only the one on top
     window.addEventListener("keydown", on);
     return () => { window.removeEventListener("keydown", on); if (before && before.focus) before.focus(); };
   }, []);

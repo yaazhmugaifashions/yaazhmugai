@@ -76,6 +76,24 @@ const COLOUR_NAMES = [
   ["Olive", "#6f7834"], ["Green", "#3a8a48"], ["Bottle green", "#124d33"], ["Mint", "#a6dbbf"], ["Teal", "#167479"], ["Turquoise", "#37b3ad"], ["Sky blue", "#88bde4"],
   ["Blue", "#2f5db0"], ["Navy", "#1e2a58"], ["Indigo", "#34397b"], ["Lavender", "#b6a6db"], ["Purple", "#6b3a8d"], ["Magenta", "#b0306d"],
 ];
+/* More to choose from by name. Photos are only ever guessed as one of the plainer names above. The last words help the search. */
+const MORE_COLOURS = [
+  ["Ivory", "#f5eedc", "white cream"], ["Silver", "#bfc1c4", "grey gray"], ["Ash grey", "#a7a9a6", "gray"], ["Nude", "#dfb99c", "beige skin"], ["Camel", "#b98a55", "brown tan"], ["Khaki", "#a99a68", "brown green"],
+  ["Coffee brown", "#4d3226", "chocolate"], ["Copper", "#b06a3f", "brown orange"], ["Brick red", "#9c3a2a", "rust"], ["Tomato red", "#d9432f", "orange"], ["Burgundy", "#5a1424", "maroon wine red"],
+  ["Rani pink", "#cf1f6b", "magenta hot pink"], ["Onion pink", "#c98288", "dusty rose"], ["Dusty rose", "#c08a8a", "pink"], ["Mauve", "#a9788f", "purple pink"], ["Fuchsia", "#c9288f", "pink magenta"], ["Plum", "#5e2750", "purple wine"],
+  ["Lilac", "#c9b2dc", "purple lavender"], ["Violet", "#6a4bb0", "purple"], ["Royal blue", "#2443a8", ""], ["Peacock blue", "#0f5d7a", "teal"], ["Powder blue", "#bcd6e6", "light sky"], ["Denim blue", "#4b6a8c", "jeans"], ["Aqua", "#7fd3d1", "blue turquoise"],
+  ["Sea green", "#3f9b83", "teal"], ["Emerald green", "#0f7a4f", ""], ["Parrot green", "#54a82c", "lime"], ["Pista green", "#b9d39a", "pistachio light"], ["Mehendi green", "#6b6a23", "olive henna"], ["Sage green", "#9caf8c", "light"], ["Lime", "#b5cf3b", "green"],
+  ["Lemon yellow", "#f3e36b", "light"], ["Turmeric yellow", "#e0a315", "mustard haldi"], ["Saffron", "#ee8a1d", "orange kesari"], ["Multicolour", "#b98fa0", "multi color mixed print"],
+];
+const ALL_COLOURS = [...COLOUR_NAMES, ...MORE_COLOURS];
+const knownColour = name => ALL_COLOURS.find(c => squash(c[0]) === squash(name));
+/* Names that start with the words come first, then names with them inside, then related colours */
+function findColours(text) {
+  const t = squash(text).replace("gray", "grey").replace("color", "colour");
+  if (!t) return ALL_COLOURS;
+  const rank = c => { const n = squash(c[0]); return n === t ? 0 : n.startsWith(t) ? 1 : n.includes(t) ? 2 : squash(c[2]).includes(t) ? 3 : 9; };
+  return ALL_COLOURS.map(c => [rank(c), c]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+}
 const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 const hexOf = rgb => "#" + rgb.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
 /* how different two colours look, roughly as the eye sees it */

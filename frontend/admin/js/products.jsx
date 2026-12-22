@@ -113,6 +113,13 @@ function Editor({ product, copyOf, initial, onSaved, children }) {
   const flip = (k, v) => put(k, f[k].includes(v) ? f[k].filter(x => x !== v) : [...f[k], v]);
   const color = (i, patch) => put("colors", f.colors.map((c, n) => n === i ? { ...c, ...patch } : c));
 
+  /* The accent and the shop's colour filter follow the colour, unless they were set by hand */
+  const pickColor = (i, { name, hex }) => setF(s => {
+    const c = s.colors[i], next = { ...c, name, hex, accent: c.accent === accentFor(c.hex) || !c.name ? accentFor(hex) : c.accent };
+    return { ...s, colors: s.colors.map((x, n) => n === i ? next : x), hue: i === 0 && (!product || s.hue === hueOf(c.hex)) ? hueOf(hex) : s.hue };
+  });
+  const photosOf = c => product ? [...product.images].sort((a, b) => (b.colorId === c.id) - (a.colorId === c.id)).map(im => ({ key: "p" + im.id, thumb: im.url, url: im.url })) : [];
+
   const save = status => run(async () => {
     setErrors({});
     const body = { ...f, status: status || f.status, edit: f.edit || null, mrp: f.mrp === "" ? null : f.mrp, details: f.details.split("\n").map(x => x.trim()).filter(Boolean) };
@@ -160,7 +167,7 @@ function Editor({ product, copyOf, initial, onSaved, children }) {
             {f.colors.map((c, i) => (
               <div className="color-row" key={c.id || "n" + i}>
                 <Field label="Name" error={errors[`colors.${i}.name`]}><input className="input" value={c.name} onChange={e => color(i, { name: e.target.value })} /></Field>
-                <Field label="Colour"><input type="color" value={c.hex} onChange={e => color(i, { hex: e.target.value })} /></Field>
+                <div className="field"><span>Colour</span><ColourButton name={c.name} hex={c.hex} photos={() => photosOf(c)} onPick={v => pickColor(i, v)} label={`Choose colour ${i + 1}`}>Choose</ColourButton></div>
                 <Field label="Accent"><input type="color" value={c.accent} onChange={e => color(i, { accent: e.target.value })} /></Field>
                 <button type="button" className="btn btn--bad" disabled={f.colors.length === 1} onClick={() => put("colors", f.colors.filter((_, n) => n !== i))}>Remove</button>
               </div>

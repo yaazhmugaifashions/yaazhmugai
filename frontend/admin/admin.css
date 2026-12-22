@@ -444,9 +444,6 @@ h2.imp-ask { font-size: 26px; }
 .imp-thumb i { position: absolute; right: 2px; bottom: 2px; min-width: 18px; padding: 0 4px; border-radius: 9px; background: rgb(31 26 28 / .75); color: #fff; font: 600 11px/18px var(--body, inherit); font-style: normal; }
 .imp-thumb:focus-visible { outline: 2.5px solid var(--hot); outline-offset: 2px; }
 .imp-colour { display: flex; align-items: center; gap: 4px; min-width: 150px; }
-.imp-colour input[type=color] { width: 30px; height: 30px; flex: none; padding: 2px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--card); cursor: pointer; }
-.imp-colour--big { min-width: 0; gap: 8px; }
-.imp-colour--big input[type=color] { width: 46px; height: 46px; padding: 3px; border-radius: var(--r); }
 .imp-sizes { text-align: left; white-space: nowrap; cursor: pointer; }
 .imp-sizes small { display: block; font-size: 12px; line-height: 1.1; color: var(--ink-3); }
 .imp-link { display: block; margin-top: 3px; }
@@ -461,6 +458,39 @@ h2.imp-ask { font-size: 26px; }
 .imp-sent { left: auto !important; right: 8px; }
 .dialog:has(.imp-window) { width: min(860px, calc(100vw - 32px)); max-width: none; }
 
+/* ---------------- Choosing a colour ---------------- */
+.colour-open i { width: 22px; height: 22px; flex: none; border-radius: 6px; box-shadow: inset 0 0 0 1px rgb(31 26 28 / .18); }
+.colour-open i.is-none { background: conic-gradient(#d66, #dc6, #6b7, #6ad, #86c, #d66); }
+.btn.colour-open { min-height: 46px; padding: 0 14px 0 12px; }
+.colour-open--dot { flex: none; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line-2); border-radius: 8px; background: var(--card); }
+.colour-open--dot:hover:not(:disabled) { border-color: var(--maroon); }
+.colour-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.dialog:has(.pick) { width: min(860px, calc(100vw - 32px)); }
+.pick { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 24px; }
+.pick-names { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
+.pick .search { max-width: none; }
+.pick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 4px; align-content: start; max-height: min(380px, 46vh); overflow-y: auto; }
+.pick-list button { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 4px 8px; border: 1.5px solid transparent; border-radius: 10px; background: none; font-size: 14.5px; line-height: 1.2; text-align: left; }
+.pick-list button:hover { background: var(--paper); }
+.pick-list .is-on { border-color: var(--maroon); background: var(--wash); font-weight: 600; }
+.pick-list i { width: 28px; height: 28px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(31 26 28 / .16); }
+.pick-none { display: grid; justify-items: start; align-content: start; gap: 10px; padding: 12px 4px; }
+.pick-photo { display: grid; justify-items: start; gap: 10px; margin-top: 6px; }
+.pick-canvas { position: relative; line-height: 0; }
+.pick-canvas canvas { max-width: 100%; max-height: min(300px, 38vh); border-radius: 12px; cursor: crosshair; touch-action: manipulation; }
+.pick-canvas i { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 1px 6px rgb(0 0 0 / .5); pointer-events: none; }
+.pick-main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pick-main button { width: 30px; height: 30px; padding: 0; border: 1px solid var(--line-2); border-radius: 50%; }
+.pick-thumbs { display: flex; flex-wrap: wrap; gap: 6px; max-height: 124px; overflow-y: auto; }
+.pick-thumbs button { width: 42px; height: 56px; padding: 0; overflow: hidden; border: 2px solid transparent; border-radius: 9px; background: var(--frame); }
+.pick-thumbs .is-on { border-color: var(--maroon); }
+.pick-thumbs img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pick-foot { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+.pick-foot .field { flex: 1 1 180px; }
+.pick-now { display: grid; gap: 6px; cursor: pointer; }
+.pick-now span { order: -1; }
+.pick-now input { width: 72px; height: 46px; padding: 4px; border: 1.5px solid var(--line-2); border-radius: var(--r); background: var(--card); cursor: pointer; }
+
 @media (max-width: 1020px) {
   .imp-ways { grid-template-columns: minmax(0, 1fr); }
   .imp-start { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -470,6 +500,10 @@ h2.imp-ask { font-size: 26px; }
   .imp-start { grid-template-columns: minmax(0, 1fr); }
   .imp-start .wide { grid-column: auto; }
   .imp-grid tr > .imp-name { position: static; }
+  .pick { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .pick-list { max-height: 232px; }
+  .pick-foot .btns { flex: 1 1 100%; }
+  .pick-foot .btn { flex: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
