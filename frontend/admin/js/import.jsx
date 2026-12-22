@@ -12,13 +12,13 @@ const IMPORT_AT_ONCE = 3; // products uploading at the same time
 let importSeq = Date.now() % 100000;
 const blankRow = over => ({
   id: ++importSeq, key: "own:" + importSeq, name: "", files: [], newCategory: "",
-  category: null, price: null, mrp: null, stock: null, colour: null, hex: null, hue: null, fabric: null, occasion: null,
+  category: null, price: null, mrp: null, stock: null, stocks: null, colour: null, hex: null, hue: null, fabric: null, occasion: null,
   sizes: null, lengths: null, feeding: null, tags: null, description: null, details: null, care: null, model: null,
   hexGuess: null, colourGuess: null, hueGuess: null, addAnyway: false,
   productId: null, slug: "", sent: 0, stocked: false, state: "ready", note: "", ...over,
 });
 const startingValues = opt => ({
-  category: "", price: "", mrp: "", stock: "", colour: "", hue: "", fabric: "", occasion: "",
+  category: "", price: "", mrp: "", stock: "", stocks: {}, colour: "", hue: "", fabric: "", occasion: "",
   sizes: opt.sizes.slice(0, 6), lengths: [], feeding: false, tags: ["new"], description: "", details: "", care: "", model: "", status: "draft",
 });
 
@@ -31,22 +31,27 @@ function loadImport() {
   } catch { return null; }
 }
 
+/* With no photo to look at, a colour called Navy still gets a navy swatch */
+const namedHex = (r, d) => COLOUR_NAMES.find(c => squash(c[0]) === squash(r.colour ?? d.colour))?.[1];
 /* What a product ends up with: its own value, or else the starting value */
 function valueOf(r, k, d) {
   if (k === "colour") return r.colour ?? (d.colour || r.colourGuess || "");
-  if (k === "hue") return r.hue ?? (d.hue || r.hueGuess || "neutral");
-  if (k === "hex") return r.hex ?? r.hexGuess ?? "#8a2433";
+  if (k === "hue") return r.hue ?? (d.hue || r.hueGuess || (r.hex || namedHex(r, d) ? hueOf(r.hex || namedHex(r, d)) : "neutral"));
+  if (k === "hex") return r.hex ?? r.hexGuess ?? namedHex(r, d) ?? "#8a2433";
   return r[k] ?? d[k];
 }
 const wholeNumber = v => v !== "" && v !== null && v !== undefined && Number.isInteger(Number(v)) ? Number(v) : NaN;
 
 const IMPORT_FIELDS = [
-  ["category", "Category"], ["price", "Price"], ["mrp", "MRP"], ["stock", "Pieces of each option"], ["colour", "Colour name"], ["hue", "Colour family"],
-  ["fabric", "Fabric"], ["occasion", "Occasion"], ["options", "Sizes, lengths and zips"], ["tags", "Labels"],
+  ["category", "Category"], ["price", "Price"], ["mrp", "MRP"], ["options", "Sizes, lengths and zips"], ["stock", "Stock in each size"], ["colour", "Colour name"], ["hue", "Colour family"],
+  ["fabric", "Fabric"], ["occasion", "Occasion"], ["tags", "Labels"],
   ["description", "Description"], ["details", "Details"], ["care", "Care"], ["model", "Model note"],
 ];
-/* The columns of the table, in order. Pasting from Excel fills them left to right. */
-const GRID = [["name", "Name"], ["category", "Category"], ["price", "Price"], ["mrp", "MRP"], ["stock", "Stock each"], ["colour", "Colour"]];
+const IMPORT_FIRST = ["category", "price", "mrp", "options", "stock"]; // the rest wait behind "More details"
+const WIDE_FIELDS = ["options", "stock", "description", "details", "care"];
+/* The columns of the table, in order, with one for each size. Pasting from Excel fills them left to right. */
+const gridOf = sizes => [["name", "Name"], ["category", "Category"], ["price", "Price"], ["mrp", "MRP"], ["stock", "Every size"], ...sizes.map(s => ["size:" + s, isFree(s) ? "Free" : s]), ["colour", "Colour"]];
+const sizeIn = k => k.startsWith("size:") ? k.slice(5) : null;
 
 function ImportPage() {
   const { opt, toast, reload } = useAdmin();
@@ -111,8 +116,10 @@ function ImportPage() {
     photos.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: "base" }));
     const next = latest.current.map(r => ({ ...r }));
     const byKey = new Map(next.map(r => [r.key, r]));
+    // products read from a sheet first are waiting for their photos, and are found by name
+    const waiting = new Map(next.filter(r => !r.files.length && !r.productId && r.key.startsWith("own:") && r.name.trim()).map(r => [squash(r.name), r]));
     const known = new Set(next.flatMap(r => r.files));
-    let back = 0, fresh = 0, added = 0;
+    let back = 0, fresh = 0, added = 0, joined = 0;
     for (const { file, path } of photos) {
       const fk = fileKeyOf(file);
       files.current.set(fk, file);
@@ -120,6 +127,12 @@ function ImportPage() {
       known.add(fk);
       const place = placePhoto(path || file.name, findCategory, each);
       let row = byKey.get(place.key);
+      if (!row && place.name && waiting.has(squash(place.name))) {
+        row = waiting.get(squash(place.name));
+        waiting.delete(squash(place.name));
+        row.key = place.key; row.category = row.category || place.category;
+        byKey.set(place.key, row); joined++;
+      }
       if (!row) { row = blankRow({ key: place.key, name: place.name, category: place.category, newCategory: place.newCategory }); next.push(row); byKey.set(place.key, row); fresh++; }
       row.files = [...row.files, fk];
       if (row.state === "done") row.state = "ready"; // an extra photo for a product already added
@@ -127,7 +140,7 @@ function ImportPage() {
     }
     setRows(next);
     setFileCount(files.current.size);
-    const said = [added && `${added.toLocaleString("en-IN")} photo${added > 1 ? "s" : ""} added${fresh ? `, making ${fresh.toLocaleString("en-IN")} product${fresh > 1 ? "s" : ""}` : ""}`, back && `${back.toLocaleString("en-IN")} photo${back > 1 ? "s" : ""} found again`].filter(Boolean).join(". ");
+    const said = [added && `${added.toLocaleString("en-IN")} photo${added > 1 ? "s" : ""} added${fresh ? `, making ${fresh.toLocaleString("en-IN")} product${fresh > 1 ? "s" : ""}` : ""}`, joined && `${joined.toLocaleString("en-IN")} product${joined > 1 ? "s" : ""} from your sheet got photos`, back && `${back.toLocaleString("en-IN")} photo${back > 1 ? "s" : ""} found again`].filter(Boolean).join(". ");
     if (said) toast(said);
     if (others) toast(`${others} file${others > 1 ? "s were" : " was"} left out. Only JPG, PNG, WebP and AVIF photos can be added.`, true);
     if (!photos.length && !others) toast("No photos in there", true);
@@ -158,7 +171,75 @@ function ImportPage() {
   const change = (ids, patch) => { const set = new Set(ids); setRows(rs => rs.map(r => set.has(r.id) ? { ...r, ...(typeof patch === "function" ? patch(r) : patch) } : r)); };
   const removeRows = ids => { const set = new Set(ids); setRows(rs => rs.filter(r => !set.has(r.id))); };
 
-  const shared = { opt, d, setD, rows, setRows, change, removeRows, files, has, fileCount, thumbs, want, pump, problemsOf, exists, skipped, findCategory, findOccasion, toast, reload, shop, inShop, addPhotos, fromPicker, setStep, each, setEach, setUploading };
+  /* ---------------- Sheets ---------------- */
+  const [reading, setReading] = useState(false);
+  const catName = id => (opt.categories.find(c => c.id === id) || {}).name || "";
+  const readSheet = async file => {
+    setReading(true);
+    try {
+      const table = /\.xlsx$/i.test(file.name) ? await readXlsx(await file.arrayBuffer()) : /\.xls$/i.test(file.name) ? (() => { throw new Error("That's an old .xls file. In Excel, choose File > Save As > Excel Workbook (.xlsx), then try again."); })() : readCsv(await file.text());
+      if (table.length < 2) throw new Error("That sheet has no rows under its headings.");
+      const sizes = sizeColumns(table[0], opt.sizes), bySize = Object.values(sizes.at);
+      const col = sheetColumns(table[0].map((h, i) => bySize.includes(i) || sizes.unknown.includes(h) ? "" : h));
+      if (col.name < 0 && col.key < 0) throw new Error('The sheet needs a "Name" column. Download the sheet from this page to see the headings.');
+      const next = latest.current.map(r => ({ ...r }));
+      let matched = 0, added = 0, examples = 0;
+      const wrong = [];
+      const unknown = new Set();
+      for (const line of table.slice(1)) {
+        const cell = k => col[k] >= 0 ? (line[col[k]] || "").trim() : "";
+        const key = cell("key"), name = cell("name");
+        if (!key && !name) continue;
+        if (/^example\b/i.test(name)) { examples++; continue; } // the lines that come with the blank sheet
+        const kk = key.toLowerCase(), gk = groupKeyOf(kk);
+        let row = (key && next.find(r => r.key === key || r.key.endsWith("/" + kk) || r.key.endsWith("/" + gk) || r.key === "dir:" + kk))
+          || (name && next.find(r => !r.productId && squash(r.name) === squash(name)));
+        if (row) matched++;
+        else { if (!name) continue; row = blankRow({ name }); next.push(row); added++; }
+        if (row.productId) continue; // already in the shop: change it on its own page
+        if (name) row.name = name;
+        const c = cell("category");
+        if (c) { const id = findCategory(c); if (id) row.category = id; else { row.newCategory = tidyName(c); row.category = null; unknown.add(c); } }
+        for (const k of ["price", "mrp"]) if (cell(k)) row[k] = moneyOf(cell(k));
+        for (const k of ["colour", "fabric", "description", "care"]) if (cell(k)) row[k] = cell(k);
+        if (cell("details")) row.details = cell("details").split(/\s*[;\n]\s*/).filter(Boolean).join("\n");
+        if (/^#?[0-9a-f]{6}$/i.test(cell("hex"))) row.hex = "#" + cell("hex").replace("#", "").toLowerCase();
+        const stock = readStock({ sizesText: cell("sizes"), stockText: cell("stock"), perSize: Object.fromEntries(Object.entries(sizes.at).map(([size, i]) => [size, line[i] || ""])) }, opt.sizes);
+        Object.assign(row, stock.patch);
+        if (stock.wrong) wrong.push(row.name || key);
+        const lengths = readLengths(cell("lengths"), opt.lengths); if (lengths) row.lengths = lengths;
+        if (cell("occasion")) row.occasion = findOccasion(cell("occasion")) || row.occasion;
+      }
+      if (!matched && !added) throw new Error(examples ? "Only the example lines are in that sheet. Add your own products under them, save it, and try again." : "No products were found in that sheet. Each line needs a name.");
+      setRows(next);
+      toast([matched && `${matched.toLocaleString("en-IN")} product${matched > 1 ? "s" : ""} filled in from the sheet`, added && `${added.toLocaleString("en-IN")} new product${added > 1 ? "s" : ""} read from the sheet`].filter(Boolean).join(", "));
+      const look = [unknown.size && `Categories not in the shop yet: ${[...unknown].join(", ")}.`, wrong.length && `Some stock wasn't a whole number and was left out: ${wrong.slice(0, 3).join(", ")}${wrong.length > 3 ? ` and ${wrong.length - 3} more` : ""}.`, sizes.unknown.length && `The shop doesn't have these sizes, so they were left out: ${sizes.unknown.join(", ")}.`].filter(Boolean).join(" ");
+      if (look) toast(look, true);
+    } catch (e) { toast(e.message, true); }
+    finally { setReading(false); }
+  };
+  /* With products: the same list, to fill in. Without: headings and two example lines. */
+  const writeSheet = () => {
+    const sizeHeads = opt.sizes.map(s => "Stock " + s);
+    if (!rows.length) {
+      const pieces = (...ns) => opt.sizes.map((s, i) => isFree(s) ? "" : ns[i] ?? "");
+      const cat = i => (opt.categories[i] || opt.categories[0] || { name: "" }).name;
+      downloadCsv("yaazhmugai-products.csv", ["Name", "Category", "Price", "MRP", ...sizeHeads, "Colour", "Fabric", "Lengths", "Occasion", "Description", "Details", "Care"], [
+        ["EXAMPLE Rose Cotton Dress", cat(0), 1499, 1999, ...pieces("", 4, 6, 6, 3), "Rose pink", "Cotton", "", "", "Soft cotton for everyday wear", "Side pockets; Round neck", "Gentle machine wash"],
+        ["EXAMPLE Lotus Top", cat(1), 799, "", ...opt.sizes.map(s => isFree(s) ? 10 : ""), "Navy", "Rayon", "", "", "", "", ""],
+      ]);
+      toast("Downloaded. Open it in Excel or Google Sheets and add your products under the examples.");
+      return;
+    }
+    downloadCsv("yaazhmugai-products-to-fill-in.csv", ["Key", "Name", "Category", "Price", "MRP", ...sizeHeads, "Colour", "Fabric", "Lengths", "Occasion", "Description", "Details", "Care", "Photos"], rows.map(r => {
+      const mine = valueOf(r, "sizes", d), any = mine.some(s => stockFor(r, s, d) > 0) || r.stocks || r.stock !== null;
+      return [r.key, r.name, catName(valueOf(r, "category", d)) || r.newCategory, valueOf(r, "price", d), valueOf(r, "mrp", d), ...opt.sizes.map(s => any && mine.includes(s) ? stockFor(r, s, d) : ""),
+        valueOf(r, "colour", d), valueOf(r, "fabric", d), valueOf(r, "lengths", d).join(", "), (opt.occasions.find(o => o.id === valueOf(r, "occasion", d)) || {}).name || "", valueOf(r, "description", d), (valueOf(r, "details", d) || "").split("\n").join("; "), valueOf(r, "care", d), r.files.length];
+    }));
+    toast("Fill it in with Excel, save it, then upload it here. Keep the Key column as it is.");
+  };
+
+  const shared = { catName, reading, readSheet, writeSheet, opt, d, setD, rows, setRows, change, removeRows, files, has, fileCount, thumbs, want, pump, problemsOf, exists, skipped, findCategory, findOccasion, toast, reload, shop, inShop, addPhotos, fromPicker, setStep, each, setEach, setUploading };
 
   const startOver = () => {
     if (rows.length && !window.confirm("Start a new import? The list below is cleared. Products already added stay in the shop.")) return;
@@ -166,11 +247,11 @@ function ImportPage() {
     setRows([]); setStep("photos"); setD(startingValues(opt)); files.current = new Map(); setFileCount(0);
   };
 
-  const STEPS = [["photos", "Photos"], ["details", "Details"], ["upload", "Upload"]];
+  const STEPS = [["photos", "Start"], ["details", "Check prices and stock"], ["upload", "Upload"]];
   const at = STEPS.findIndex(s => s[0] === step);
   return (
     <>
-      <Head title="Add many products" back={["#/products", "Products"]} text="Photos first, then names and prices, then upload. Your progress is kept in this browser.">
+      <Head title="Add many products" back={["#/products", "Products"]} text="Three short steps. Nothing goes into the shop until the last one, and your progress is kept in this browser.">
         {rows.length > 0 && !uploading && <button type="button" className="btn" onClick={startOver}>Start a new import</button>}
       </Head>
       <ol className="imp-steps">
@@ -200,7 +281,7 @@ function ResumeNote({ rows, fromPicker }) {
   );
 }
 
-/* ---------------- Step 1: photos ---------------- */
+/* ---------------- Step 1: photos, or a sheet ---------------- */
 
 /* Dropped folders are opened here, keeping where each photo was */
 async function photosFromDrop(dt) {
@@ -220,7 +301,33 @@ async function photosFromDrop(dt) {
   return out;
 }
 
-function PhotosStep({ opt, rows, setRows, change, fileCount, addPhotos, fromPicker, setStep, each, setEach, toast, reload }) {
+const SheetButton = ({ reading, readSheet, main, children }) => <label className={"btn file-btn" + (main ? " btn--main" : " btn--sm")}><Icon name="arrow" size={17} />{reading ? "Reading…" : children}<input type="file" accept=".xlsx,.csv,.xls,text/csv" onChange={e => { if (e.target.files[0]) readSheet(e.target.files[0]); e.target.value = ""; }} /></label>;
+
+/* Download, fill in, upload */
+function SheetWay({ opt, rows, reading, readSheet, writeSheet }) {
+  const sizes = opt.sizes.filter(s => !isFree(s)).slice(0, 6), eg = [["Rose Cotton Dress", "1499", ["", "4", "6", "6", "3", ""]], ["Indigo Kurti", "899", ["2", "5", "5", "0", "", ""]]];
+  return (
+    <div className="panel">
+      <h2>Fill in a sheet</h2>
+      <ol className="imp-guide">
+        <li><b>Download the sheet</b>
+          <p>{rows.length ? "It has the products in this list, ready to fill in." : "It opens in Excel or Google Sheets, with two example lines to copy."}</p>
+          <button type="button" className="btn" onClick={writeSheet}><Icon name="down" size={18} />Download the sheet (CSV)</button></li>
+        <li><b>Write one product on each line</b>
+          <p>Under each size, type how many pieces you have. Type 0 if it's sold out. Leave it blank if you don't sell that size.</p>
+          <div className="imp-eg-wrap"><table className="imp-eg"><thead><tr><th>Name</th><th>Price</th>{sizes.map(s => <th key={s}>Stock {s}</th>)}</tr></thead>
+            <tbody>{eg.map(([name, price, ns]) => <tr key={name}><td>{name}</td><td>{price}</td>{sizes.map((s, i) => <td key={s}>{ns[i]}</td>)}</tr>)}</tbody></table></div>
+          <p className="muted small">Only the name, category, price and stock matter now. Other columns can stay blank. Your own Excel sheet works too if it has a Name heading.</p></li>
+        <li><b>Save it and upload it here</b>
+          <p>You can check everything on the next step before it goes into the shop.</p>
+          <SheetButton main reading={reading} readSheet={readSheet}>Upload the filled sheet</SheetButton></li>
+      </ol>
+    </div>
+  );
+}
+
+function PhotosStep({ d, catName, reading: readingSheet, readSheet, writeSheet, opt, rows, setRows, change, fileCount, addPhotos, fromPicker, setStep, each, setEach, toast, reload }) {
+  const [way, setWay] = useState(!rows.length ? "" : rows.some(r => r.files.length) ? "photos" : "sheet");
   const [over, setOver] = useState(false);
   const [reading, setReading] = useState(false);
   const [busy, run] = useAction();
@@ -231,11 +338,10 @@ function PhotosStep({ opt, rows, setRows, change, fileCount, addPhotos, fromPick
     finally { setReading(false); }
   };
   const photos = rows.reduce((n, r) => n + r.files.length, 0);
-  const catName = id => (opt.categories.find(c => c.id === id) || {}).name;
   const byCategory = {};
   for (const r of rows) { const k = r.category || (r.newCategory ? "new:" + r.newCategory : ""); byCategory[k] = (byCategory[k] || 0) + 1; }
   const newOnes = Object.keys(byCategory).filter(k => k.startsWith("new:")).map(k => k.slice(4));
-  const named = rows.filter(r => r.name.trim()).length;
+  const named = rows.filter(r => r.name.trim()).length, pieces = rows.reduce((n, r) => n + piecesOf(r, d), 0);
   const putInCategory = (folder, id) => setRows(rs => rs.map(r => !r.category && r.newCategory === folder ? { ...r, category: id } : r));
   const makeCategory = folder => run(async () => {
     await api("POST", "/categories", { name: folder, singular: folder.replace(/s$/i, ""), note: "", navLabel: "", drawing: "dress", position: 99 });
@@ -245,7 +351,18 @@ function PhotosStep({ opt, rows, setRows, change, fileCount, addPhotos, fromPick
 
   return (
     <div className="stack">
-      <div className="panel">
+      {!rows.length && <h2 className="imp-ask">How would you like to start?</h2>}
+      <div className="imp-starts">
+        {[["photos", "photo", "With photos", "Choose your photos, then type the prices and stock here."],
+          ["sheet", "down", "With an Excel or CSV sheet", "Type names, prices and the stock of each size in one sheet. Add photos after."]].map(([id, icon, title, text]) => (
+          <button type="button" key={id} className={way === id ? "is-on" : ""} aria-pressed={way === id} onClick={() => setWay(id)}><i><Icon name={icon} size={24} /></i><b>{title}</b><span>{text}</span></button>
+        ))}
+        {!rows.length && <button type="button" onClick={() => { setRows([blankRow({})]); setStep("details"); }}><i><Icon name="plus" size={24} /></i><b>Type them in</b><span>Good for a few products. Fill in a table, one line each.</span></button>}
+      </div>
+      {!way && <p className="muted small imp-ask">You can use both: photos and a sheet are matched by the product's name, in any order.</p>}
+
+      {way === "sheet" && <SheetWay opt={opt} rows={rows} reading={readingSheet} readSheet={readSheet} writeSheet={writeSheet} />}
+      {way === "photos" && <div className="panel">
         <h2>Choose your product photos</h2>
         <div className="imp-ways">
           <div><Icon name="collections" size={22} /><b>Best for a big first upload: folders</b>
@@ -254,7 +371,7 @@ function PhotosStep({ opt, rows, setRows, change, fileCount, addPhotos, fromPick
           <div><Icon name="photo" size={22} /><b>Or photos named after the product</b>
             <p className="muted small">rose-maxi-1.jpg, rose-maxi-2.jpg and rose-maxi-back.jpg become one product called Rose Maxi. Put them in category folders to set the category too.</p></div>
           <div><Icon name="down" size={22} /><b>Prices in Excel?</b>
-            <p className="muted small">Add the photos here, then read your Excel or CSV sheet on the next step. It fills in names, prices, stock and more for every product at once.</p></div>
+            <p className="muted small">Choose "With an Excel or CSV sheet" above, before or after the photos. It fills in names, prices and the stock of each size.</p></div>
         </div>
         <label className={"drop imp-drop" + (over ? " is-over" : "")} onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
           <i><Icon name="photo" size={26} /></i>
@@ -271,7 +388,7 @@ function PhotosStep({ opt, rows, setRows, change, fileCount, addPhotos, fromPick
             </select>
           </label>
         </div>
-      </div>
+      </div>}
 
       {rows.length > 0 && (
         <div className="panel stack">
@@ -280,6 +397,7 @@ function PhotosStep({ opt, rows, setRows, change, fileCount, addPhotos, fromPick
             <div><b>{rows.length.toLocaleString("en-IN")}</b><span>products</span></div>
             <div><b>{photos.toLocaleString("en-IN")}</b><span>photos{fileCount < photos ? `, ${fileCount.toLocaleString("en-IN")} open now` : ""}</span></div>
             <div><b>{named.toLocaleString("en-IN")}</b><span>with a name</span></div>
+            <div><b>{pieces.toLocaleString("en-IN")}</b><span>pieces in stock</span></div>
           </div>
           <ul className="rows">
             {Object.entries(byCategory).filter(([k]) => !k.startsWith("new:")).map(([k, n]) => <li key={k}><span>{k ? catName(k) : <span className="err">No category yet</span>}</span><span className="muted">{n.toLocaleString("en-IN")} product{n > 1 ? "s" : ""}</span></li>)}
@@ -296,18 +414,31 @@ function PhotosStep({ opt, rows, setRows, change, fileCount, addPhotos, fromPick
             ))}
           </ul>
           {named < rows.length && <p className="muted small">{(rows.length - named).toLocaleString("en-IN")} products have camera names like IMG_2041, so they need a name on the next step, or from your sheet.</p>}
-          <div className="btns"><button type="button" className="btn btn--main" onClick={() => setStep("details")}>Next: names and prices<Icon name="arrow" size={18} /></button></div>
+          <div className="btns"><button type="button" className="btn btn--main" onClick={() => setStep("details")}>Next: check prices and stock<Icon name="arrow" size={18} /></button>
+            {!photos && way !== "photos" && <button type="button" className="btn" onClick={() => setWay("photos")}><Icon name="photo" size={18} />Add photos first</button>}</div>
         </div>
       )}
-      {!rows.length && <p className="muted small" style={{ textAlign: "center" }}>No photos yet? <button type="button" className="link" onClick={() => setStep("details")}>Start from a spreadsheet instead</button></p>}
     </div>
   );
 }
 
 /* ---------------- Step 2: details ---------------- */
 
-function ImportField({ k, value, onChange, d, opt, placeholder }) {
-  const num = ["price", "mrp", "stock"].includes(k);
+/* One box for every size, then a box for each size on its own. value: { sizes, stock, stocks }; base says what a blank box means. */
+function StockBoxes({ value, onChange, base }) {
+  const { sizes, stock, stocks } = value, digits = e => e.target.value.replace(/[^\d]/g, "").slice(0, 5);
+  const one = (s, v) => { const own = { ...(stocks || {}) }; if (v === "") delete own[s]; else own[s] = v; onChange({ stock, stocks: Object.keys(own).length ? own : null }); };
+  return (
+    <div className="imp-boxes">
+      <div className="imp-boxes-all"><span>Every size</span><input className="input" inputMode="numeric" aria-label="Pieces in every size" placeholder={base ? base(null) : ""} value={stock ?? ""} onChange={e => onChange({ stock: digits(e) || null, stocks: null })} /></div>
+      {sizes.map(s => <div key={s}><span>{s}</span><input className="input" inputMode="numeric" aria-label={"Pieces in " + s} placeholder={stock !== null && stock !== "" && stock !== undefined ? String(stock) : base ? base(s) : "0"} value={stocks?.[s] ?? ""} onChange={e => one(s, digits(e))} /></div>)}
+    </div>
+  );
+}
+
+function ImportField({ k, value, onChange, d, opt, placeholder, base }) {
+  const num = ["price", "mrp"].includes(k);
+  if (k === "stock") return <StockBoxes value={value} onChange={onChange} base={base} />;
   if (["category", "occasion", "hue"].includes(k)) {
     const list = k === "category" ? opt.categories : k === "occasion" ? opt.occasions : opt.hues;
     const blank = k === "category" ? "Pick one" : k === "occasion" ? "None" : "From the photo";
@@ -332,10 +463,11 @@ function ImportField({ k, value, onChange, d, opt, placeholder }) {
 }
 const optionsOf = (r, d) => ({ sizes: valueOf(r, "sizes", d), lengths: valueOf(r, "lengths", d), feeding: valueOf(r, "feeding", d) });
 
-const FILTERS = [["", "All"], ["needs", "Needs a look"], ["ready", "Ready"], ["shop", "Already in the shop"], ["nophoto", "No photo"], ["done", "Added"], ["failed", "Not added"]];
+const FILTERS = [["", "All"], ["needs", "Needs a look"], ["ready", "Ready"], ["nostock", "No stock"], ["shop", "Already in the shop"], ["nophoto", "No photo"], ["done", "Added"], ["failed", "Not added"]];
 
 function DetailsStep(p) {
-  const { opt, d, setD, rows, setRows, change, removeRows, has, thumbs, want, pump, problemsOf, exists, skipped, findCategory, findOccasion, toast, setStep } = p;
+  const { opt, d, setD, rows, setRows, change, removeRows, has, thumbs, want, pump, problemsOf, exists, skipped, findCategory, toast, setStep, catName, reading, readSheet, writeSheet } = p;
+  const GRID = useMemo(() => gridOf(opt.sizes), [opt.sizes]);
   const [filter, setFilter] = useState("");
   const [cat, setCat] = useState("");
   const [q, setQ] = useState("");
@@ -344,12 +476,12 @@ function DetailsStep(p) {
   const [open, setOpen] = useState(null); // a product's own window
   const [setting, setSetting] = useState(false);
   const [showStart, setShowStart] = useState(!rows.length || !d.category || d.price === "");
-  const [reading, setReading] = useState(false);
+  const [more, setMore] = useState(false);
 
   const problems = useMemo(() => new Map(rows.map(r => [r.id, problemsOf(r)])), [rows, d, opt.categories, p.inShop]);
   const bad = r => !skipped(r) && Object.keys(problems.get(r.id) || {}).length > 0;
   const tests = {
-    needs: bad, ready: r => r.state !== "done" && !skipped(r) && !bad(r), shop: r => exists(r), nophoto: r => !r.files.length,
+    needs: bad, ready: r => r.state !== "done" && !skipped(r) && !bad(r), shop: r => exists(r), nophoto: r => !r.files.length, nostock: r => r.state !== "done" && !skipped(r) && !piecesOf(r, d),
     done: r => r.state === "done", failed: r => r.state === "failed",
   };
   const term = squash(q);
@@ -372,8 +504,10 @@ function DetailsStep(p) {
   /* typing in the table; blank means "use the starting value" */
   const setCell = (r, k, raw) => {
     let v = raw;
+    if (sizeIn(k)) return change([r.id], x => withSize(x, sizeIn(k), raw, d, opt.sizes));
+    if (k === "stock") return change([r.id], { stock: raw === "" ? null : raw, stocks: null });
     if (k === "category") v = raw || null;
-    else if (["price", "mrp", "stock"].includes(k)) v = raw === "" ? null : raw;
+    else if (["price", "mrp"].includes(k)) v = raw === "" ? null : raw;
     else if (k !== "name") v = raw === "" ? null : raw;
     change([r.id], { [k]: v });
   };
@@ -394,7 +528,9 @@ function DetailsStep(p) {
         if (!col) return;
         const k = col[0], t = raw.trim();
         if (k === "category") { const id = findCategory(t); if (id) patch.category = id; else if (t) patch.newCategory = t; }
-        else if (["price", "mrp", "stock"].includes(k)) patch[k] = moneyOf(t);
+        else if (sizeIn(k)) { const n = countOf(t); Object.assign(patch, withSize({ ...r, ...patch }, sizeIn(k), Number.isNaN(n) ? null : n, d, opt.sizes)); }
+        else if (k === "stock") { const n = countOf(t); patch.stock = Number.isNaN(n) ? null : n; patch.stocks = null; }
+        else if (["price", "mrp"].includes(k)) patch[k] = moneyOf(t);
         else patch[k] = k === "name" ? t : t || null;
         cells++;
       });
@@ -411,78 +547,33 @@ function DetailsStep(p) {
     document.querySelector(`[data-cell="${rowAt + by}:${colAt}"]`)?.focus();
   };
 
-  /* ---------- sheets ---------- */
-  const readSheet = async file => {
-    setReading(true);
-    try {
-      const table = /\.xlsx$/i.test(file.name) ? await readXlsx(await file.arrayBuffer()) : /\.xls$/i.test(file.name) ? (() => { throw new Error("That's an old .xls file. In Excel, choose File > Save As > Excel Workbook (.xlsx), then try again."); })() : readCsv(await file.text());
-      if (table.length < 2) throw new Error("That sheet has no rows under its headings.");
-      const col = sheetColumns(table[0]);
-      if (col.name < 0 && col.key < 0) throw new Error('The sheet needs a "Name" column. Download the sheet from this page to see the headings.');
-      const next = rows.map(r => ({ ...r }));
-      let matched = 0, added = 0, unknown = new Set();
-      for (const line of table.slice(1)) {
-        const cell = k => col[k] >= 0 ? (line[col[k]] || "").trim() : "";
-        const key = cell("key"), name = cell("name");
-        if (!key && !name) continue;
-        const kk = key.toLowerCase(), gk = groupKeyOf(kk);
-        let row = (key && next.find(r => r.key === key || r.key.endsWith("/" + kk) || r.key.endsWith("/" + gk) || r.key === "dir:" + kk))
-          || (name && next.find(r => !r.productId && squash(r.name) === squash(name)));
-        if (row) matched++;
-        else { if (!name) continue; row = blankRow({ name }); next.push(row); added++; }
-        if (row.productId) continue; // already in the shop: change it on its own page
-        if (name) row.name = name;
-        const c = cell("category");
-        if (c) { const id = findCategory(c); if (id) row.category = id; else { row.newCategory = tidyName(c); row.category = null; unknown.add(c); } }
-        for (const k of ["price", "mrp", "stock"]) if (cell(k)) row[k] = moneyOf(cell(k));
-        for (const k of ["colour", "fabric", "description", "care"]) if (cell(k)) row[k] = cell(k);
-        if (cell("details")) row.details = cell("details").split(/\s*[;\n]\s*/).filter(Boolean).join("\n");
-        if (/^#?[0-9a-f]{6}$/i.test(cell("hex"))) row.hex = "#" + cell("hex").replace("#", "").toLowerCase();
-        const sizes = readSizes(cell("sizes"), opt.sizes); if (sizes) row.sizes = sizes;
-        const lengths = readLengths(cell("lengths"), opt.lengths); if (lengths) row.lengths = lengths;
-        if (cell("occasion")) row.occasion = findOccasion(cell("occasion")) || row.occasion;
-      }
-      setRows(next);
-      toast(`${matched.toLocaleString("en-IN")} products filled in from the sheet${added ? `, ${added.toLocaleString("en-IN")} added without photos` : ""}${unknown.size ? `. Categories not in the shop yet: ${[...unknown].join(", ")}` : ""}`, unknown.size > 0);
-    } catch (e) { toast(e.message, true); }
-    finally { setReading(false); }
-  };
-  const catName = id => (opt.categories.find(c => c.id === id) || {}).name || "";
-  const writeSheet = () => {
-    const head = ["Key", "Name", "Category", "Price", "MRP", "Stock", "Colour", "Fabric", "Sizes", "Lengths", "Occasion", "Description", "Details", "Care", "Photos"];
-    const out = rows.length ? rows.map(r => [r.key, r.name, catName(valueOf(r, "category", d)) || r.newCategory, valueOf(r, "price", d), valueOf(r, "mrp", d), valueOf(r, "stock", d), valueOf(r, "colour", d), valueOf(r, "fabric", d),
-      valueOf(r, "sizes", d).join(", "), valueOf(r, "lengths", d).join(", "), (opt.occasions.find(o => o.id === valueOf(r, "occasion", d)) || {}).name || "", valueOf(r, "description", d), (valueOf(r, "details", d) || "").split("\n").join("; "), valueOf(r, "care", d), r.files.length])
-      : [["", "Rose Cotton Maxi", "Maxi dresses", 1499, 1999, 5, "Rose pink", "Cotton", "S to XL", '52", 54"', "", "", "", "", ""]];
-    downloadCsv("products-to-fill-in.csv", head, out);
-    toast("Fill it in with Excel, save it, then choose Read a sheet. Keep the Key column as it is.");
-  };
-
   const n = rows.length, problemCount = rows.filter(bad).length, readyCount = rows.filter(tests.ready).length;
   return (
     <div className="stack">
       <div className="panel">
         <div className="panel-head">
           <h2>Starting values</h2>
-          <span className="muted small">Every product uses these unless its own box says otherwise.</span>
+          <span className="muted small">Things most of your products share. Fill in what helps and leave the rest.</span>
           <button type="button" className="btn btn--sm" onClick={() => setShowStart(!showStart)}>{showStart ? "Hide" : "Show"}</button>
         </div>
         {showStart ? (
           <div className="imp-start">
-            {IMPORT_FIELDS.map(([k, label]) => (
-              <Field key={k} label={label} wide={["options", "description", "details", "care"].includes(k)} hint={{ stock: "Goes in every size, length and zip box", colour: "Blank: guessed from each photo", hue: "Used by the shop's colour filter", price: "Including taxes" }[k]}>
-                <ImportField k={k} d={d} opt={opt} placeholder={k === "colour" ? "From the photo" : ""} value={k === "options" ? { sizes: d.sizes, lengths: d.lengths, feeding: d.feeding } : d[k]}
-                  onChange={v => setD(s => k === "options" ? { ...s, ...v } : { ...s, [k]: v })} />
+            {IMPORT_FIELDS.filter(([k]) => more || IMPORT_FIRST.includes(k)).map(([k, label]) => (
+              <Field key={k} label={label} wide={WIDE_FIELDS.includes(k)} hint={{ stock: "If most products have the same stock, type it here. You can change any product in the table below." + (d.lengths.length || d.feeding ? " The number goes in each length and zip choice of a size." : ""), colour: "Blank: guessed from each photo", hue: "Used by the shop's colour filter", price: "Including taxes" }[k]}>
+                <ImportField k={k} d={d} opt={opt} placeholder={k === "colour" ? "From the photo" : ""} value={k === "options" ? { sizes: d.sizes, lengths: d.lengths, feeding: d.feeding } : k === "stock" ? { sizes: d.sizes, stock: d.stock, stocks: d.stocks } : d[k]}
+                  onChange={v => setD(s => k === "options" ? { ...s, ...v } : k === "stock" ? { ...s, stock: v.stock ?? "", stocks: v.stocks ?? {} } : { ...s, [k]: v })} />
               </Field>
             ))}
+            <div className="full"><button type="button" className="link" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "Fewer details" : "More details: colour, fabric, description, care and labels"}</button></div>
           </div>
-        ) : <p className="muted small">{[catName(d.category) || "No category", d.price !== "" ? inr(d.price) : "no price", sizesText(d.sizes, opt.sizes), d.stock !== "" ? `${d.stock} of each` : "no stock"].join(" · ")}</p>}
+        ) : <p className="muted small">{[catName(d.category) || "No category", d.price !== "" ? inr(d.price) : "no price", sizesText(d.sizes, opt.sizes), d.stock !== "" || Object.keys(d.stocks).length ? d.sizes.map(s => `${s}: ${stockFor({}, s, d)}`).join(", ") : "no stock"].join(" · ")}</p>}
       </div>
 
       <div className="panel imp-table-panel">
         <div className="panel-head">
           <h2>{n.toLocaleString("en-IN")} product{n === 1 ? "" : "s"}</h2>
-          <label className="btn btn--sm file-btn"><Icon name="down" size={17} />{reading ? "Reading…" : "Read a sheet (Excel or CSV)"}<input type="file" accept=".xlsx,.csv,.xls,text/csv" onChange={e => { if (e.target.files[0]) readSheet(e.target.files[0]); e.target.value = ""; }} /></label>
-          <button type="button" className="btn btn--sm" onClick={writeSheet}>{n ? "Download as a sheet to fill in" : "Download a blank sheet"}</button>
+          <button type="button" className="btn btn--sm" onClick={writeSheet}><Icon name="down" size={17} />{n ? "Download as a sheet" : "Download a blank sheet"}</button>
+          <SheetButton reading={reading} readSheet={readSheet}>Upload a filled sheet</SheetButton>
           <button type="button" className="btn btn--sm" onClick={() => { const r = blankRow({}); setRows([...rows, r]); setOpen(r.id); }}><Icon name="plus" size={17} />Add one</button>
         </div>
         <Tabs label="Show" at={filter} onPick={setFilter} tabs={FILTERS.map(([id, label]) => [id, label, count(id)]).filter(([id, , c]) => !id || c > 0 || id === filter)} />
@@ -490,12 +581,12 @@ function DetailsStep(p) {
           <Search label="Name or folder" value={q} onChange={setQ} />
           <select className="input" aria-label="Category" value={cat} onChange={e => setCat(e.target.value)}><option value="">All categories</option>{opt.categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}<option value="none">No category yet</option></select>
         </div>
-        <p className="muted small imp-tip">Tip: copy a column from Excel and paste it into the first box. It fills down. Enter moves to the box below. Grey writing is the starting value.</p>
-        {!shown.length ? <Empty icon="products" title={n ? "Nothing here" : "No products yet"} text={n ? "Try another tab, category or search." : "Go back to add photos, read a sheet, or add one at a time."} /> : (
+        <p className="muted small imp-tip">Type the pieces you have under each size, or one number under "Every size". A dash means that size isn't sold: type a number to add it. Grey numbers are starting values. You can also paste columns copied from Excel.</p>
+        {!shown.length ? <Empty icon="products" title={n ? "Nothing here" : "No products yet"} text={n ? "Try another tab, category or search." : "Choose Add one to type in a product, or upload a filled sheet."} /> : (
           <div className="table-wrap imp-wrap"><table className="imp-grid">
-            <thead><tr>
+            <thead><tr className="imp-over"><th colSpan={6} /><th colSpan={opt.sizes.length + 1} scope="colgroup">Stock: pieces in each size</th><th colSpan={3} /></tr><tr>
               <th className="tick-cell"><input type="checkbox" aria-label="Choose every product on this page" checked={pageAll} onChange={e => setChosen(s => { const n = new Set(s); list.forEach(r => e.target.checked ? n.add(r.id) : n.delete(r.id)); return n; })} /></th>
-              <th>Photos</th>{GRID.map(([k, label]) => <th key={k} className={"imp-" + k}>{label}</th>)}<th>Sizes</th><th>Status</th>
+              <th>Photos</th>{GRID.map(([k, label]) => <th key={k} className={sizeIn(k) ? "imp-size" : k === "colour" ? "" : "imp-" + k}>{label}</th>)}<th>Total</th><th>Status</th>
             </tr></thead>
             <tbody>{list.map((r, i) => {
               const e = problems.get(r.id) || {}, locked = !!r.productId, thumb = thumbs[r.files[0]], miss = r.files.length > 0 && !has(r.files[0]);
@@ -523,10 +614,15 @@ function DetailsStep(p) {
                         <input className="cell" {...cellProps} placeholder={d.colour || r.colourGuess || "Colour"} value={r.colour ?? ""} onChange={ev => setCell(r, k, ev.target.value)} />
                       </div></td>
                     );
+                    const size = sizeIn(k);
+                    if (size) {
+                      const sold = valueOf(r, "sizes", d).includes(size);
+                      return <td key={k} className={"imp-size" + (e.sizes ? " has-err" : "") + (sold ? "" : " is-off")}><input className="cell" {...cellProps} title={sold ? "" : `Not sold in ${size}. Type a number to add it.`} inputMode="numeric" placeholder={sold ? String(stockFor(r, size, d)) : "–"} value={sold ? r.stocks?.[size] ?? "" : ""} onChange={ev => setCell(r, k, ev.target.value.replace(/[^\d]/g, "").slice(0, 5))} /></td>;
+                    }
                     const numeric = ["price", "mrp", "stock"].includes(k);
                     return <td key={k} className={(e[k] ? "has-err " : "") + "imp-" + k}><input className="cell" {...cellProps} inputMode={numeric ? "numeric" : undefined} placeholder={k === "name" ? "Name" : d[k] === "" || d[k] === null ? "" : String(d[k])} value={r[k] ?? ""} onChange={ev => setCell(r, k, numeric ? ev.target.value.replace(/[^\d]/g, "") : ev.target.value)} /></td>;
                   })}
-                  <td className={e.sizes ? "has-err" : ""}><button type="button" className="cell imp-sizes" disabled={locked} onClick={() => setOpen(r.id)}>{sizesText(valueOf(r, "sizes", d), opt.sizes)}{valueOf(r, "lengths", d).length ? `, ${valueOf(r, "lengths", d).length} lengths` : ""}</button></td>
+                  <td><button type="button" className="cell imp-sizes" title={"Open: " + sizesText(valueOf(r, "sizes", d), opt.sizes)} onClick={() => setOpen(r.id)}>{piecesOf(r, d) ? piecesOf(r, d).toLocaleString("en-IN") : <span className="err">None</span>}{valueOf(r, "lengths", d).length ? <small>{valueOf(r, "lengths", d).length} length{valueOf(r, "lengths", d).length > 1 ? "s" : ""}</small> : ""}</button></td>
                   <td><span className={"pill pill--" + status[1]} title={r.note || Object.values(e).join(". ")}>{status[0]}</span>
                     {r.state === "done" && <a className="small imp-link" href={"#/products/" + r.productId} target="_blank" rel="noreferrer">{r.productId}</a>}
                     {exists(r) && <div className="small"><Tick checked={r.addAnyway} onChange={v => change([r.id], { addAnyway: v })}>Add anyway</Tick></div>}</td>
@@ -574,12 +670,13 @@ function DetailsStep(p) {
 
 function SetForChosen({ opt, d, change, ids, onClose, toast, rows }) {
   const [k, setK] = useState("category");
-  const blankFor = key => key === "options" ? { sizes: d.sizes, lengths: d.lengths, feeding: d.feeding } : key === "tags" ? d.tags : "";
+  const blankFor = key => key === "options" ? { sizes: d.sizes, lengths: d.lengths, feeding: d.feeding } : key === "stock" ? { sizes: opt.sizes, stock: null, stocks: null } : key === "tags" ? d.tags : "";
   const [value, setValue] = useState(blankFor("category"));
   const open = ids.filter(id => !rows.find(r => r.id === id)?.productId);
   const apply = e => {
     e.preventDefault();
-    const patch = k === "options" ? value : { [k]: value === "" && k !== "occasion" ? null : value };
+    // stock typed for some sizes leaves a product's other sizes as they are
+    const patch = k === "options" ? value : k === "stock" ? r => value.stock !== null || !value.stocks ? { stock: value.stock, stocks: value.stocks } : { stocks: { ...(r.stocks || {}), ...value.stocks } } : { [k]: value === "" && k !== "occasion" ? null : value };
     change(open, patch);
     toast(`${IMPORT_FIELDS.find(f => f[0] === k)[1]} set for ${open.length.toLocaleString("en-IN")} products`);
     onClose();
@@ -588,7 +685,7 @@ function SetForChosen({ opt, d, change, ids, onClose, toast, rows }) {
     <Dialog title={`Set for ${open.length.toLocaleString("en-IN")} chosen products`} onClose={onClose}>
       <form className="stack" onSubmit={apply}>
         <Field label="What to set"><select className="input" value={k} onChange={e => { setK(e.target.value); setValue(blankFor(e.target.value)); }}>{IMPORT_FIELDS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></Field>
-        <Field label={IMPORT_FIELDS.find(f => f[0] === k)[1]} hint={["category", "occasion", "hue", "options", "tags"].includes(k) ? "" : "Leave blank to go back to the starting value"}><ImportField k={k} d={d} opt={opt} value={value} onChange={setValue} /></Field>
+        <Field label={IMPORT_FIELDS.find(f => f[0] === k)[1]} wide hint={k === "stock" ? "Sizes a product isn't sold in are left out. All blank goes back to the starting values." : ["category", "occasion", "hue", "options", "tags"].includes(k) ? "" : "Leave blank to go back to the starting value"}><ImportField k={k} d={d} opt={opt} value={value} base={() => ""} onChange={v => setValue(k === "stock" ? { ...value, ...v } : v)} /></Field>
         <div className="btns"><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn btn--main">Set for {open.length.toLocaleString("en-IN")}</button></div>
       </form>
     </Dialog>
@@ -599,10 +696,10 @@ function SetForChosen({ opt, d, change, ids, onClose, toast, rows }) {
 function ProductWindow({ opt, d, r, rows, setRows, change, removeRows, has, thumbs, problems, exists, list, onGo, onClose, findCategory }) {
   const at = list.findIndex(x => x.id === r.id);
   const locked = !!r.productId;
-  const set = (k, v) => change([r.id], k === "options" ? v : { [k]: v === "" && k !== "name" && k !== "occasion" ? null : v });
+  const set = (k, v) => change([r.id], k === "options" || k === "stock" ? v : { [k]: v === "" && k !== "name" && k !== "occasion" ? null : v });
   const photo = (fk, fn) => change([r.id], { files: fn(r.files.filter(x => x !== fk), fk) });
   const splitOff = fk => {
-    const fresh = blankRow({ key: "one:" + fk, name: r.name, files: [fk], category: r.category, newCategory: r.newCategory, price: r.price, mrp: r.mrp, stock: r.stock, fabric: r.fabric });
+    const fresh = blankRow({ key: "one:" + fk, name: r.name, files: [fk], category: r.category, newCategory: r.newCategory, price: r.price, mrp: r.mrp, stock: r.stock, stocks: r.stocks, sizes: r.sizes, fabric: r.fabric });
     setRows(rs => { const i = rs.findIndex(x => x.id === r.id); const out = rs.map(x => x.id === r.id ? { ...x, files: x.files.filter(f => f !== fk) } : x); out.splice(i + 1, 0, fresh); return out; });
   };
   return (
@@ -629,12 +726,12 @@ function ProductWindow({ opt, d, r, rows, setRows, change, removeRows, has, thum
           <div className="form">
             <Field label="Name" error={problems.name} wide><input className="input" value={r.name} onChange={e => set("name", e.target.value)} /></Field>
             {IMPORT_FIELDS.map(([k, label]) => {
-              const own = k === "options" ? optionsOf(r, d) : k === "tags" ? valueOf(r, "tags", d) : ["category", "occasion", "hue"].includes(k) ? (r[k] ?? valueOf(r, k, d) ?? "") : r[k];
-              const ph = k === "colour" ? (d.colour || r.colourGuess || "") : ["category", "occasion", "hue", "options", "tags"].includes(k) ? "" : String(d[k] ?? "");
+              const own = k === "options" ? optionsOf(r, d) : k === "stock" ? { sizes: valueOf(r, "sizes", d), stock: r.stock, stocks: r.stocks } : k === "tags" ? valueOf(r, "tags", d) : ["category", "occasion", "hue"].includes(k) ? (r[k] ?? valueOf(r, k, d) ?? "") : r[k];
+              const ph = k === "colour" ? (d.colour || r.colourGuess || "") : ["category", "occasion", "hue", "options", "stock", "tags"].includes(k) ? "" : String(d[k] ?? "");
               return (
-                <Field key={k} label={label} error={k === "options" ? problems.sizes : problems[k]} wide={["options", "description", "details", "care"].includes(k)}>
+                <Field key={k} label={label} error={k === "options" ? problems.sizes : problems[k]} wide={WIDE_FIELDS.includes(k)} hint={k === "stock" ? `${piecesOf(r, d).toLocaleString("en-IN")} pieces in all${valueOf(r, "lengths", d).length || valueOf(r, "feeding", d) ? ". The number goes in each length and zip choice of a size." : ""}` : ""}>
                   {k === "colour" ? <div className="imp-colour imp-colour--big"><input type="color" value={valueOf(r, "hex", d)} onChange={e => change([r.id], { hex: e.target.value })} /><ImportField k={k} d={d} opt={opt} placeholder={ph} value={own} onChange={v => set(k, v)} /></div>
-                    : <ImportField k={k} d={d} opt={opt} placeholder={ph} value={own} onChange={v => set(k, v)} />}
+                    : <ImportField k={k} d={d} opt={opt} placeholder={ph} value={own} base={size => size ? String(stockFor({}, size, d)) : String(d.stock ?? "")} onChange={v => set(k, v)} />}
                 </Field>
               );
             })}
@@ -673,6 +770,7 @@ function UploadStep({ d, setD, rows, setRows, files, has, fileCount, fromPicker,
   const failed = rows.filter(r => r.state === "failed");
   const working = rows.filter(r => r.state === "working");
   const photoCount = todo.reduce((n, r) => n + r.files.length - r.sent, 0);
+  const pieces = todo.reduce((n, r) => n + piecesOf(r, d), 0), empty = todo.filter(r => !piecesOf(r, d)).length;
   const shopSkips = rows.filter(r => r.state !== "done" && skipped(r)).length;
 
   const patch = (id, p) => setRows(rs => rs.map(r => r.id === id ? { ...r, ...p } : r));
@@ -707,8 +805,8 @@ function UploadStep({ d, setD, rows, setRows, files, has, fileCount, fromPicker,
         if (form.has("photos")) await api("POST", `/products/${p.id}/images`, form);
         step({ sent: r.sent + Math.min(6, left.length - i) });
       }
-      const n = Math.max(0, Math.trunc(Number(valueOf(r, "stock", dRef.current)) || 0)), changes = p.variants.filter(v => v.stock !== n).map(v => ({ id: v.id, from: v.stock, to: n }));
-      if (!r.stocked && n > 0 && changes.length) await api("PUT", `/products/${p.id}/stock`, { reason: "New stock arrived", changes });
+      const changes = p.variants.map(v => ({ id: v.id, from: v.stock, to: stockFor(r, v.size, dRef.current) })).filter(c => c.to > 0 && c.to !== c.from);
+      if (!r.stocked && changes.length) await api("PUT", `/products/${p.id}/stock`, { reason: "New stock arrived", changes });
       step({ stocked: true });
       if (dRef.current.status === "active") await api("POST", "/products/bulk", { ids: [p.id], action: "status", value: "active" });
       step({ state: "done", note: "" });
@@ -752,6 +850,7 @@ function UploadStep({ d, setD, rows, setRows, files, has, fileCount, fromPicker,
         <div className="imp-figures">
           <div><b>{todo.length.toLocaleString("en-IN")}</b><span>to add</span></div>
           <div><b>{photoCount.toLocaleString("en-IN")}</b><span>photos to send</span></div>
+          <div><b>{pieces.toLocaleString("en-IN")}</b><span>pieces in stock</span></div>
           <div><b>{finished.toLocaleString("en-IN")}</b><span>added</span></div>
           {shopSkips > 0 && <div><b>{shopSkips.toLocaleString("en-IN")}</b><span>skipped, already in the shop</span></div>}
         </div>
@@ -763,6 +862,7 @@ function UploadStep({ d, setD, rows, setRows, files, has, fileCount, fromPicker,
         )}
         {!running && todo.length > 0 && <>
           {blocked.length > 0 && <p className="err">{blocked.length.toLocaleString("en-IN")} product{blocked.length > 1 ? "s need" : " needs"} a look before they can go up. <button type="button" className="link" onClick={() => setStep("details")}>Go back to them</button>. The rest can go up now.</p>}
+          {empty > 0 && <p><b>{empty.toLocaleString("en-IN")} product{empty > 1 ? "s have" : " has"} no stock,</b> so shoppers will see {empty > 1 ? "them" : "it"} as sold out. <button type="button" className="link" onClick={() => setStep("details")}>Add the stock</button>, or do it later in Products.</p>}
           {missing.length > 0 && (
             <div className="imp-note imp-note--warn">
               <Icon name="alert" size={22} />

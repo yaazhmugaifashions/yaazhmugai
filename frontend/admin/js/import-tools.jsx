@@ -133,11 +133,14 @@ async function shrinkPhoto(file) {
 
 /* ---------------- Sizes ---------------- */
 
+/* "xl", "XXL" and "2xl" find the shop's own size */
+const sizeOf = (text, all) => { const u = String(text).toUpperCase().replace(/\s+/g, ""), v = u === "XXL" ? "2XL" : u === "XXXL" ? "3XL" : u; return all.find(x => x.toUpperCase().replace(/\s+/g, "") === v); };
+const isFree = s => /free/i.test(s);
 /* "S-XL", "S to 2XL", "S, M, L", "xxl" and "Free size" */
 function readSizes(text, all) {
   const t = String(text || "").trim();
   if (!t) return null;
-  const fix = s => { const u = s.toUpperCase().replace(/\s+/g, ""); const v = u === "XXL" ? "2XL" : u === "XXXL" ? "3XL" : u; return all.find(x => x.toUpperCase().replace(/\s+/g, "") === v); };
+  const fix = s => sizeOf(s, all);
   if (/free/i.test(t)) return all.filter(x => /free/i.test(x));
   const range = t.match(/^(\w+)\s*(?:-|–|—|to)\s*(\w+)$/i);
   if (range) {
@@ -154,6 +157,40 @@ function sizesText(list, all) {
   const at = list.map(s => all.indexOf(s));
   if (list.length > 2 && at.every((n, i) => i === 0 || n === at[i - 1] + 1)) return `${list[0]} to ${list[list.length - 1]}`;
   return list.join(", ");
+}
+
+/* ---------------- Stock for each size ----------------
+   stock is one number for every size, and stocks holds the sizes with a number of their own,
+   such as { S: 4, M: 6 }. A product uses its own numbers first, then the starting values. */
+function stockFor(r, size, d) {
+  const n = r.stocks?.[size] ?? r.stock ?? d.stocks?.[size] ?? d.stock;
+  return Math.max(0, Math.trunc(Number(n)) || 0);
+}
+/* Every piece of a product. Each size's number goes in each of its lengths and zip choices. */
+const piecesOf = (r, d) => (r.sizes ?? d.sizes).reduce((n, s) => n + stockFor(r, s, d), 0) * Math.max(1, (r.lengths ?? d.lengths).length) * ((r.feeding ?? d.feeding) ? 3 : 1);
+/* A number typed under a size also puts that size on sale, and clearing it undoes that */
+function withSize(r, size, value, d, all) {
+  const own = { ...(r.stocks || {}) }, now = r.sizes ?? d.sizes;
+  let sizes = r.sizes;
+  if (value === "" || value === null) {
+    delete own[size];
+    if (r.sizes && !d.sizes.includes(size)) { const rest = r.sizes.filter(s => s !== size); sizes = rest.length ? rest : null; }
+  } else {
+    own[size] = value;
+    if (!now.includes(size)) {
+      // a product is either Free Size or in sizes
+      sizes = isFree(size) ? [size] : all.filter(s => s === size || (now.includes(s) && !isFree(s)));
+      for (const s of Object.keys(own)) if (!sizes.includes(s)) delete own[s];
+    }
+  }
+  return { sizes, stocks: Object.keys(own).length ? own : null };
+}
+/* 5, "5 pcs" and "1,000" are counts. A blank, a dash or "no" means there is none: null. Anything else: NaN. */
+function countOf(text) {
+  const t = String(text ?? "").trim().toLowerCase();
+  if (/^(-+|–|—|x|no|nil|na|n\/a)?$/.test(t)) return null;
+  const m = t.replace(/,/g, "").match(/^(\d+)(?:\.0+)?\s*(?:pcs?|pieces?|nos?)?\.?$/);
+  return m && Number(m[1]) <= 99999 ? Number(m[1]) : NaN;
 }
 
 /* ---------------- Sheets ---------------- */
@@ -249,6 +286,31 @@ const SHEET_HEADINGS = {
   details: ["details", "features"],
   care: ["care", "wash care"],
 };
+/* Columns with the stock of one size: "Stock S", "S", "M (qty)", "Stock XXL", "Free Size".
+   unknown lists stock columns for sizes the shop doesn't have, such as "Stock 5XL". */
+function sizeColumns(head, all) {
+  const at = {}, unknown = [];
+  head.forEach((x, i) => {
+    const rest = x.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\b(stock|qty|quantity|pieces|pcs|nos|size|sizes|in|of|for)\b/g, " ").replace(/\s+/g, "");
+    const size = rest && (rest === "free" ? all.find(isFree) : sizeOf(rest, all));
+    if (size) { if (at[size] === undefined) at[size] = i; }
+    else if (/^(\d*x*[sl]|\d+|m)$/.test(rest)) unknown.push(x);
+  });
+  return { at, unknown };
+}
+/* What a line of the sheet says about sizes and stock, as changes to the product.
+   Numbers under the sizes decide which sizes are sold; a "Sizes" column can add more. */
+function readStock({ sizesText, stockText, perSize }, all) {
+  const out = {}, own = {};
+  let wrong = 0;
+  for (const [size, text] of Object.entries(perSize)) { const n = countOf(text); if (Number.isNaN(n)) wrong++; else if (n !== null) own[size] = n; }
+  const every = countOf(stockText), listed = readSizes(sizesText, all), filled = Object.keys(own);
+  if (Number.isNaN(every)) wrong++;
+  if (listed || filled.length) out.sizes = all.filter(s => filled.includes(s) || (listed || []).includes(s));
+  if (every !== null && !Number.isNaN(every)) { out.stock = every; out.stocks = null; }
+  if (filled.length) out.stocks = own;
+  return { patch: out, wrong };
+}
 function sheetColumns(head) {
   const h = head.map(x => x.toLowerCase().replace(/\s+/g, " ").replace(/\s*\(.*\)$/, "").trim());
   return Object.fromEntries(Object.entries(SHEET_HEADINGS).map(([k, words]) => [k, h.findIndex(x => words.includes(x))]));

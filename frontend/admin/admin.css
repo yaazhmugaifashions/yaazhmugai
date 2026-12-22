@@ -366,6 +366,28 @@ fieldset.plain { margin: 0; padding: 0; border: 0; min-width: 0; }
 .imp-note .btns { margin-top: 6px; }
 .imp-note--warn { margin: 0; background: #fbecd6; color: #8a4b0f; }
 
+/* the first question: how to start */
+h2.imp-ask { font-size: 26px; }
+.imp-ask { text-align: center; }
+.imp-starts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.imp-starts button { display: grid; justify-items: start; align-content: start; gap: 6px; padding: 20px 22px; border: 1.5px solid var(--line); border-radius: var(--r-lg); background: var(--card); text-align: left; transition: border-color .2s, background .2s; }
+.imp-starts button:hover, .imp-starts .is-on { border-color: var(--maroon); }
+.imp-starts .is-on { background: var(--wash); }
+.imp-starts i { width: 46px; height: 46px; margin-bottom: 6px; display: grid; place-items: center; border-radius: 50%; background: var(--wash); color: var(--maroon); }
+.imp-starts .is-on i { background: var(--maroon); color: #fff; }
+.imp-starts b { font-size: 17px; }
+.imp-starts span { color: var(--ink-2); }
+.imp-guide { display: grid; gap: 26px; counter-reset: guide; }
+.imp-guide > li { position: relative; display: grid; justify-items: start; gap: 8px; min-width: 0; padding-left: 50px; counter-increment: guide; }
+.imp-guide > li::before { content: counter(guide); position: absolute; left: 0; top: -4px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--maroon); color: #fff; font-weight: 600; }
+.imp-guide > li > b { font-size: 17px; }
+.imp-guide p { max-width: 70ch; color: var(--ink-2); }
+.imp-eg-wrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r); }
+.imp-eg { width: auto; font-size: 14px; }
+.imp-eg :is(th, td), .imp-eg :is(th, td):is(:first-child, :last-child) { padding: 8px 14px; white-space: nowrap; border-left: 1px solid var(--line); }
+.imp-eg :is(th, td):first-child { border-left: 0; }
+.imp-eg th { background: var(--wash); color: var(--ink); }
+
 .imp-ways { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 14px; margin-bottom: 20px; }
 .imp-ways > div { display: grid; align-content: start; gap: 6px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--r); background: var(--paper); }
 .imp-ways svg { color: var(--maroon); }
@@ -380,6 +402,13 @@ fieldset.plain { margin: 0; padding: 0; border: 0; min-width: 0; }
 
 .imp-start { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 18px; }
 .imp-start .wide { grid-column: span 2; }
+.imp-start .full { grid-column: 1 / -1; }
+.imp-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 10px; align-items: end; }
+.imp-boxes > div { display: grid; gap: 4px; min-width: 0; }
+.imp-boxes span { font-size: 14px; color: var(--ink-2); white-space: nowrap; }
+.imp-boxes .input { padding: 9px 10px; text-align: center; }
+.imp-boxes-all .input { background: var(--wash); }
+.imp-boxes .input::placeholder { color: #a99c90; }
 
 .imp-table-panel .tabs { margin-bottom: 12px; }
 .imp-tip { margin: -4px 0 12px; }
@@ -396,7 +425,15 @@ fieldset.plain { margin: 0; padding: 0; border: 0; min-width: 0; }
 .imp-grid .cell:focus { outline: none; border-color: var(--maroon); background: var(--card); box-shadow: 0 0 0 3px rgb(91 26 37 / .12); }
 .imp-grid .cell:disabled { color: var(--ink-2); cursor: default; }
 .imp-grid td.has-err .cell { background: var(--bad-wash); }
-.imp-grid { min-width: 940px; }
+.imp-grid { min-width: 1240px; }
+.imp-grid .imp-over th { padding: 10px 6px 0; font-weight: 600; color: var(--maroon); }
+.imp-grid .imp-size { padding-left: 2px; padding-right: 2px; text-align: center; }
+.imp-grid .imp-size .cell { width: 52px; padding: 0 4px; text-align: center; border-color: var(--line); }
+.imp-grid td.imp-stock .cell { border-color: var(--line); background: var(--wash); text-align: center; }
+.imp-grid .imp-size.is-off .cell:not(:focus) { border-color: transparent; }
+/* the name stays in sight while the sizes scroll sideways */
+.imp-grid tr > .imp-name { position: sticky; left: 0; z-index: 1; background: var(--card); }
+.imp-grid tr.is-picked > .imp-name { background: #fbf6ec; }
 .imp-grid td.imp-name .cell { min-width: 180px; }
 .imp-grid select.cell { min-width: 132px; }
 .imp-grid td:is(.imp-price, .imp-mrp, .imp-stock) .cell { width: 78px; text-align: right; }
@@ -411,6 +448,7 @@ fieldset.plain { margin: 0; padding: 0; border: 0; min-width: 0; }
 .imp-colour--big { min-width: 0; gap: 8px; }
 .imp-colour--big input[type=color] { width: 46px; height: 46px; padding: 3px; border-radius: var(--r); }
 .imp-sizes { text-align: left; white-space: nowrap; cursor: pointer; }
+.imp-sizes small { display: block; font-size: 12px; line-height: 1.1; color: var(--ink-3); }
 .imp-link { display: block; margin-top: 3px; }
 .imp-grid .tick { min-height: 26px; gap: 6px; font-size: 13px; }
 
@@ -431,6 +469,7 @@ fieldset.plain { margin: 0; padding: 0; border: 0; min-width: 0; }
   .imp-steps button { min-height: 46px; padding: 0 10px; gap: 8px; font-size: 14px; }
   .imp-start { grid-template-columns: minmax(0, 1fr); }
   .imp-start .wide { grid-column: auto; }
+  .imp-grid tr > .imp-name { position: static; }
 }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
