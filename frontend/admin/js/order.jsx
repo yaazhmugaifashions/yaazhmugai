@@ -38,6 +38,7 @@ function OrderPage({ number }) {
   const toAnswer = o.returns.filter(r => r.status === "asked").length;
   const byItself = o.refund_auto && opt.settings.autoRefund && o.payment_status === "refund_due"; // see sendDueRefunds in the backend
   const refused = o.refunds[0] && o.refunds[0].status === "failed" ? o.refunds[0] : null;
+  const own = o.payments.find(p => p.ref === o.gateway_payment); // the payment refunds come out of
   const refundTo = [...new Set(o.returns.map(r => r.refundTo).filter(Boolean))];
 
   return (
@@ -55,7 +56,7 @@ function OrderPage({ number }) {
       {["refund_due", "refunding"].includes(o.payment_status) && (
         <div className="notice">
           <h3>{o.payment_status === "refunding" ? "Refund being sent" : `Refund due: ${inr(o.owed)}`}</h3>
-          <p>{byItself ? (refused ? `The last try didn't go through: ${refused.error}. We'll try again by ourselves after ${when(o.refund_next_at)}, or you can send it now.` : "This goes out through Razorpay by itself, usually within a few minutes.") : o.payment_status === "refunding" ? "We're checking this with Razorpay and will update it here. If it stays like this for a day, look in your Razorpay dashboard." : o.canRefundOnline ? "Send the money back through Razorpay, or mark it as refunded if you've already paid the customer." : "This wasn't paid through Razorpay, so pay the customer back yourself, then mark it as refunded."}</p>
+          <p>{byItself ? (refused ? `The last try didn't go through: ${whyFailed(refused.error)}. We'll try again by ourselves after ${when(o.refund_next_at)}, or you can send it now.` : "This goes out through Razorpay by itself, usually within a few minutes.") : o.payment_status === "refunding" ? "We're checking this with Razorpay and will update it here. If it stays like this for a day, look in your Razorpay dashboard." : o.canRefundOnline ? "Send the money back through Razorpay, or mark it as refunded if you've already paid the customer." : "This wasn't paid through Razorpay, so pay the customer back yourself, then mark it as refunded."}</p>
           {!online && <p>{refundTo.length ? <>The customer's UPI ID: <b>{refundTo.join(", ")}</b></> : "The customer hasn't given a UPI ID, so ask them where to send it."}</p>}
           <div className="btns">
             {o.canRefundOnline && o.payment_status === "refund_due" && <button className="btn btn--main btn--sm" onClick={() => setAsk({ what: "refund" })}>Refund through Razorpay</button>}
@@ -153,7 +154,7 @@ function OrderPage({ number }) {
       {ask && ask.what === "refunded" && (
         <PaidBackDialog max={o.toRefund} owed={o.owed} unsure={o.payment_status === "refunding"} busy={busy} onClose={close} onSave={f => act("refunded", f, "Marked as refunded")} />
       )}
-      {ask && ask.what === "refund" && <RefundDialog max={o.toRefund} start={o.owed || undefined} text={`${c ? c.name || o.email : o.email} gets this back the way they paid. It sends real money unless Razorpay is in test mode.`} onClose={() => { close(); load(); }} send={f => api("POST", `/orders/${number}/refund`, f)} onDone={d => { set(d); close(); refreshCounts(); }} />}
+      {ask && ask.what === "refund" && <RefundDialog max={o.toRefund} paid={own && { amount: own.amount, fee: own.fee, refunded: own.amount - own.left }} start={o.owed || undefined} text={`${c ? c.name || o.email : o.email} gets this back the way they paid. It sends real money unless Razorpay is in test mode.`} onClose={() => { close(); load(); }} send={f => api("POST", `/orders/${number}/refund`, f)} onDone={d => { set(d); close(); refreshCounts(); }} />}
     </>
   );
 }

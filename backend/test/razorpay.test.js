@@ -17,7 +17,7 @@ const { outbox } = await import("../src/mail.js");
 const sign = (secret, text) => crypto.createHmac("sha256", secret).update(text).digest("hex");
 const realFetch = globalThis.fetch;
 const pay = {}, refunds = {}; // id -> what Razorpay knows
-let calls = [], refundAnswer, down = false, buyers = 0, made = 0, server, base, piece, cookie;
+let calls = [], balance = null, refundAnswer, down = false, buyers = 0, made = 0, server, base, piece, cookie;
 
 globalThis.fetch = async (url, opt = {}) => {
   if (!String(url).startsWith("https://api.razorpay.com/v1")) return realFetch(url, opt);
@@ -25,6 +25,7 @@ globalThis.fetch = async (url, opt = {}) => {
   calls.push(`${opt.method} ${path}`);
   if (down) throw new Error("Razorpay is down");
   const answer = (data, status = 200) => new Response(JSON.stringify(data), { status });
+  if (path === "/balance") return balance === null ? answer({ error: {} }, 400) : answer({ balance, refund_credits: 0 });
   if (path === "/orders") return answer({ id: "order_" + ++made, amount: body.amount });
   if (path.endsWith("/refund")) return refundAnswer(body, path.split("/")[2], opt.headers["X-Refund-Idempotency"]);
   if (path.endsWith("/refunds")) return answer({ items: Object.values(refunds).filter(r => r.payment_id === path.split("/")[2]) });
@@ -139,6 +140,25 @@ test("refunds go out once, and an unclear answer is never retried blindly", asyn
   assert.equal((await admin("POST", `/orders/${o.id}/refund`, { amount: 6490 })).status, 409);
   assert.equal(sent("pay_ref2"), 1);
   assert.equal((await admin("POST", `/orders/${o.id}/refunded`)).body.payment_status, "refunded");
+});
+
+test("a refusal without a reason is explained, and the balance can be seen first", async () => {
+  const { o, p } = await start();
+  add("pay_why1", p.orderId, { fee: 15316 }); await confirm(o, p, "pay_why1");
+  const refund = async () => (await admin("POST", `/orders/${o.id}/refund`, { amount: 6490 })).body.error;
+  refundAnswer = () => new Response(JSON.stringify({ error: { description: "invalid request sent" } }), { status: 400 });
+  assert.deepEqual((await admin("GET", "/payments/balance")).body, { balance: null, credits: null });
+  assert.match(await refund(), /gave no reason, and your balance couldn't be checked/);
+  balance = 633684;
+  assert.deepEqual((await admin("GET", "/payments/balance")).body, { balance: 6336.84, credits: 0 });
+  assert.match(await refund(), /balance is too low. It has ₹6,336.84, and this refund needs ₹6,490, so it is ₹153.16 short/);
+  const now = await orderNow(o);
+  assert.match(now.refunds[0].error, /too low/);
+  assert.deepEqual([now.payment_status, now.payments[0].fee], ["paid", 153.16]);
+  balance = 900000;
+  assert.match(await refund(), /balance of ₹9,000 is enough. Look at payment pay_why1/);
+  assert.equal((await send("GET", "/api/admin/payments/balance")).status, 401);
+  balance = null;
 });
 
 /* ---------------- When things go wrong ---------------- */

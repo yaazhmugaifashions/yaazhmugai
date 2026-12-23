@@ -192,6 +192,18 @@ async function handleEvent(id) {
 
 /* ---------------- Money out ---------------- */
 
+/* Razorpay often says only "invalid request sent", most of all when the balance is too low, so look for the reason */
+async function whyRefused(message, paise, payment) {
+  const vague = /^(invalid request sent|razorpay answered \d+)\.?$/i.test(message.trim());
+  if (!vague && !/balance|fund/i.test(message)) return message;
+  const now = await razorpay.getBalance();
+  if (now && Math.max(now.balance, now.credits) < paise) {
+    return `${vague ? "Most likely your Razorpay balance is too low" : "Your Razorpay balance is too low"}. It has ${inr(now.balance)}, and this refund needs ${inr(paise)}, so it is ${inr(paise - now.balance)} short. Add money in the Razorpay dashboard or wait for more payments, then try again`;
+  }
+  if (!vague) return message;
+  return `Razorpay gave no reason${now ? `, and your balance of ${inr(now.balance)} is enough` : ", and your balance couldn't be checked"}. Look at payment ${payment} in the Razorpay dashboard, or ask Razorpay support about it`;
+}
+
 /* Send money back through Razorpay. The refund is written down before it is asked for, so if the
    answer is lost we know to go and look, and the key stops a repeat from paying twice.
    which: { number } for an order's own payment, or { paymentId } for a payment with a problem.
@@ -222,8 +234,9 @@ export async function sendRefund(which, { amount, auto = false, key = crypto.ran
   try { answer = await razorpay.refundPayment(p.gateway_id, paise, key); }
   catch (e) {
     if (e.refused) {
-      await failRefund(key, e.message);
-      throw new HttpError(502, `Razorpay refused the refund: ${e.message}`);
+      const why = await whyRefused(e.message, paise, p.gateway_id);
+      await failRefund(key, why);
+      throw new HttpError(502, `The refund wasn't sent. ${why}.`);
     }
     await log(query, o.id, "Refund sent, but Razorpay didn't answer. We'll check whether it went through.");
     throw new HttpError(502, "Razorpay didn't answer. We'll check whether the refund went through in a few minutes, so don't send it again.");

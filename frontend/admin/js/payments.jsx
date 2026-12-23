@@ -8,10 +8,12 @@ const PAID_STATE = {
   sending: ["Being sent", "sun"], pending: ["On its way", "sun"], processed: ["Refunded", "good"], due: ["To collect", "sun"], collected: ["Collected", "good"],
 };
 const PROBLEM = { duplicate: "Paid twice", amount: "Wrong amount" };
+/* Refunds refused before we looked for the reason ourselves were saved with only this */
+const whyFailed = text => /^invalid request sent$/i.test(text || "") ? "Razorpay refused this without giving a reason" : text;
 const MoneyPill = ({ x }) => <>
   <Pill of={PAID_STATE} value={x.status} />{x.problem && <> <span className="pill pill--bad">{PROBLEM[x.problem]}</span></>}
   {x.refunded > 0 && x.status === "captured" && <div className="muted small">{inr(x.refunded)} refunded</div>}
-  {(x.error || x.note) && <div className="muted small">{x.error || x.note}</div>}
+  {(x.error || x.note) && <div className="muted small">{whyFailed(x.error) || x.note}</div>}
 </>;
 
 const PAYMENT_TABS = [["in", "Online payments"], ["failed", "Failed attempts"], ["refunds", "Refunds"], ["cod", "Cash on delivery"]];
@@ -89,7 +91,7 @@ function PaymentsPage({ route }) {
       </>}
 
       <Connection link={link} stuck={todo.stuck} />
-      {refund && <RefundDialog max={refund.amount} text="This goes back to the customer. The order itself isn't changed." onClose={() => { setRefund(null); reload(); }} send={f => api("POST", `/payments/${refund.id}/refund`, f)} onDone={d => { set(d); setRefund(null); load(); refreshCounts(); }} />}
+      {refund && <RefundDialog max={refund.amount} paid={{ amount: refund.amount + refund.refunded, fee: refund.fee, refunded: refund.refunded }} text="This goes back to the customer. The order itself isn't changed." onClose={() => { setRefund(null); reload(); }} send={f => api("POST", `/payments/${refund.id}/refund`, f)} onDone={d => { set(d); setRefund(null); load(); refreshCounts(); }} />}
     </>
   );
 }
@@ -127,13 +129,19 @@ function Connection({ link, stuck }) {
 
 /* Sends real money. The key stays the same for one attempt, so a second click can't send it twice. */
 const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
-function RefundDialog({ max, start = max, text, send, onClose, onDone }) {
+const exact = n => "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
+const toPaise = n => Math.round(n * 100) / 100;
+/* paid: { amount, fee, refunded }, the payment this comes out of */
+function RefundDialog({ max, start = max, paid, text, send, onClose, onDone }) {
   const { toast } = useAdmin();
   const [amount, setAmount] = useState(String(Math.floor(Math.min(start, max))));
   const [note, setNote] = useState("");
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const key = useRef(newKey());
+  const { data: now, error: noBalance, load: lookAgain } = useLoad("/payments/balance");
+  const known = !!now && now.balance !== null, after = known ? toPaise(now.balance - (Number(amount) || 0)) : 0;
+  const short = known && after < 0 && now.credits < Number(amount);
   const change = e => { setAmount(e.target.value); if (err) { setErr(null); key.current = newKey(); } };
   const kept = Number(amount) > 0 ? Math.floor(start) - Number(amount) : 0, owed = start !== max;
   const submit = async e => {
@@ -141,7 +149,7 @@ function RefundDialog({ max, start = max, text, send, onClose, onDone }) {
     if (busy) return;
     setBusy(true); setErr(null);
     try { const d = await send({ amount: Number(amount), note, key: key.current }); toast("Refund sent. The customer has been emailed"); onDone(d); }
-    catch (er) { setErr(er.message); setBusy(false); }
+    catch (er) { setErr(er.message); setBusy(false); lookAgain(); }
   };
   return (
     <Dialog title="Refund through Razorpay" onClose={onClose}>
@@ -151,6 +159,15 @@ function RefundDialog({ max, start = max, text, send, onClose, onDone }) {
           <Field label="Amount in rupees" hint={`Up to ${inr(Math.floor(max))}`}><input className="input" type="number" min="1" step="1" max={Math.floor(max)} required value={amount} onChange={change} /></Field>
           <Field label="Reason" hint="Optional. Only admins see this."><input className="input" maxLength={200} value={note} onChange={e => setNote(e.target.value)} /></Field>
         </div>
+        {paid && <dl className="sum">
+          <div><dt>Customer paid</dt><dd>{exact(paid.amount)}</dd></div>
+          <div><dt>Razorpay's fee</dt><dd>{paid.fee > 0 ? `−${exact(paid.fee)}` : "Not known yet"}</dd></div>
+          {paid.refunded > 0 && <div><dt>Already refunded</dt><dd>−{exact(paid.refunded)}</dd></div>}
+          <div className="is-total"><dt>Left from this payment</dt><dd>{exact(toPaise(paid.amount - paid.fee - paid.refunded))}</dd></div>
+          <div><dt>Your Razorpay balance now</dt><dd>{known ? exact(now.balance) : now || noBalance ? "Couldn't be checked" : "Checking…"}</dd></div>
+          {known && <div><dt>Balance after this refund</dt><dd>{after < 0 ? `${exact(-after)} short` : exact(after)}</dd></div>}
+        </dl>}
+        {!err && short && <p className="keep" role="status">Your Razorpay balance is {exact(-after)} less than this refund, so Razorpay will probably refuse it. Refund up to {inr(Math.max(0, Math.floor(now.balance)))}, or add money to your balance first.</p>}
         {!err && kept > 0 && <p className="keep">{owed ? `${inr(kept)} will still be due.` : `${inr(kept)} stays with the store.`}</p>}
         {err && <p className="err" role="alert" style={{ marginTop: 14 }}>{err}</p>}
         <div className="btns"><button type="button" className="btn" onClick={onClose}>Close</button><button className="btn btn--main" disabled={busy || !!err}>{busy ? "Sending…" : `Refund ${inr(amount)}`}</button></div>

@@ -5,6 +5,7 @@ import { config, live, paymentMode } from "../config.js";
 import { query } from "../db.js";
 import { check, notFound } from "../http.js";
 import { sendRefund } from "../payments.js";
+import { getBalance } from "../razorpay.js";
 import { health, runJobs } from "../jobs.js";
 import * as s from "../schemas.js";
 
@@ -38,7 +39,7 @@ async function attention() {
     query(`select o.number, o.address->>'name' as name, o.payment_status as status, o.payment_method as method, greatest(o.refund_owed * 100, ${GIVEN})::int as amount, ${GIVEN}::int as refunded,
              (select max(e.created_at) from order_events e where e.order_id = o.id) as date
            from orders o where o.payment_status in ('refund_due', 'refunding') order by date limit 50`),
-    query(`select p.id::int, o.number, o.address->>'name' as name, p.problem, p.gateway_id as ref, (p.amount - ${USED})::int as amount, p.created_at as date
+    query(`select p.id::int, o.number, o.address->>'name' as name, p.problem, p.gateway_id as ref, (p.amount - ${USED})::int as amount, p.fee, ${USED}::int as refunded, p.created_at as date
            from payments p join orders o on o.id = p.order_id where p.problem <> '' and p.status = 'captured' and p.amount > ${USED} order by p.created_at limit 50`),
     query("select count(*)::int as n, max(error) as error from gateway_events where status = 'failed'"),
   ]);
@@ -74,6 +75,11 @@ export function paymentRoutes({ sendCsv, csvDate, pageOf, termOf }) {
     res.json({ list: rows.map(rupees), found: rows[0]?.found || 0, page, pageSize: PAGE });
   });
   r.get("/overview", async (req, res) => res.json(await overview()));
+  /* In rupees, or null when Razorpay can't be asked */
+  r.get("/balance", async (req, res) => {
+    const now = live.razorpay ? await getBalance() : null;
+    res.json({ balance: now && now.balance / 100, credits: now && now.credits / 100 });
+  });
   r.get("/export.csv", async (req, res) => {
     const show = listOf(req), rows = (await query(LISTS[show], [termOf(req.query.q), 10000, 0])).map(rupees);
     sendCsv(res, "payments-" + show, ["Date", "Order", "Customer", "Reference", "Method", "Status", "Amount", "Razorpay fee", "Refunded", "Note"],
