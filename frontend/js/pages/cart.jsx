@@ -50,7 +50,8 @@ function OrderSummary({ cta, compact }) {
       <div className="sum-rows">
         <div className="sum-row"><span>Bag total (MRP)</span><span>{formatINR(totals.mrpTotal)}</span></div>
         {totals.mrpTotal > totals.subtotal && <div className="sum-row good"><span>Discount on MRP</span><span>−{formatINR(totals.mrpTotal - totals.subtotal)}</span></div>}
-        {totals.discount > 0 && <div className="sum-row good"><span>Coupon ({state.coupon.code})</span><span>−{formatINR(totals.discount)}</span></div>}
+        {totals.combo.discount > 0 && <div className="sum-row good"><span>Combo offer</span><span>−{formatINR(totals.combo.discount)}</span></div>}
+        {totals.couponOff > 0 && <div className="sum-row good"><span>Coupon ({state.coupon.code})</span><span>−{formatINR(totals.couponOff)}</span></div>}
         <div className="sum-row"><span>Shipping</span><span>{totals.shipping ? formatINR(totals.shipping) : <span className="good">Free</span>}</span></div>
         <div className="sum-row sum-total"><span>Total</span><b>{formatINR(totals.total)}</b></div>
         {totals.savings > 0 && <p className="savings"><Icon name="sparkle" size={14} /> You're saving {formatINR(totals.savings)} on this order</p>}
@@ -88,6 +89,7 @@ function CartPage() {
           <div className="cart-layout">
             <div className="cart-main">
               <FreeShipMeter subtotal={totals.subtotal} />
+              <ComboMeter />
               <div className="cart-lines">
                 {totals.lines.map(l => (
                   <div className="cart-line" key={l.key}>

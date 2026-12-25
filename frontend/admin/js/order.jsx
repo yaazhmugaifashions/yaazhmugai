@@ -86,7 +86,8 @@ function OrderPage({ number }) {
             ))}
             <dl className="sum">
               <div><dt>Subtotal</dt><dd>{inr(o.subtotal)}</dd></div>
-              {o.discount > 0 && <div><dt>Coupon {o.coupon_code}</dt><dd>−{inr(o.discount)}</dd></div>}
+              {o.combo_discount > 0 && <div><dt>Combo offer</dt><dd>−{inr(o.combo_discount)}</dd></div>}
+              {o.discount > (o.combo_discount || 0) && <div><dt>Coupon {o.coupon_code}</dt><dd>−{inr(o.discount - (o.combo_discount || 0))}</dd></div>}
               <div><dt>{o.speed === "express" ? "Express delivery" : "Delivery"}</dt><dd>{o.shipping + o.express_fee ? inr(o.shipping + o.express_fee) : "Free"}</dd></div>
               {o.cod_fee > 0 && <div><dt>Cash on delivery fee</dt><dd>{inr(o.cod_fee)}</dd></div>}
               {!online && o.payable < o.total && <div><dt>Cancelled before payment</dt><dd>−{inr(o.total - o.payable)}</dd></div>}

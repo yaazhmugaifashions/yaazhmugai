@@ -41,19 +41,40 @@ export function checkMinimum(coupon, subtotal) {
 
 /* ---------------- Pricing (the storefront shows the same sums; this one counts) ---------------- */
 
-export function priceOrder({ subtotal, coupon, speed, payment, settings: s }) {
-  let discount = 0;
+const COMBO_SIZE = 3;
+/* The combo offer. Every 3 pieces that are in it make a set, dearest first, which is the best way round
+   for the shopper. lines: [{ price, qty, combo }]. Gives back, for each line, what comes off it and
+   how much of it (in rupees) is in a set: a coupon doesn't count on those, so no piece gets two offers. */
+export function comboOffer(lines, s) {
+  const off = lines.map(() => 0), used = lines.map(() => 0);
+  if (s.comboOn && s.comboValue > 0) {
+    const pieces = lines.flatMap((l, at) => l.combo ? Array.from({ length: l.qty }, () => ({ at, price: l.price, qty: 1 })) : []).sort((a, b) => b.price - a.price || a.at - b.at);
+    for (let i = 0; i + COMBO_SIZE <= pieces.length; i += COMBO_SIZE) {
+      const set = pieces.slice(i, i + COMBO_SIZE), full = sum(set, p => p.price);
+      const less = s.comboKind === "pct" ? Math.round(full * s.comboValue / 100) : s.comboKind === "flat" ? Math.min(full, s.comboValue) : Math.max(0, full - s.comboValue);
+      if (!less) continue; // these three already cost no more than the offer
+      shareDiscount(set, less, full).forEach((x, n) => { off[set[n].at] += x; used[set[n].at] += set[n].price; });
+    }
+  }
+  return { off, used, discount: sum(off, x => x) };
+}
+
+/* rest: what the coupon counts on, which is everything outside a combo set */
+export function priceOrder({ subtotal, combo = 0, rest = subtotal, coupon, speed, payment, settings: s }) {
+  let couponOff = 0;
   if (coupon) {
     checkMinimum(coupon, subtotal);
-    discount = Math.min(subtotal, coupon.type === "pct" ? Math.round(subtotal * coupon.value / 100) : coupon.value);
+    couponOff = Math.min(rest, coupon.type === "pct" ? Math.round(rest * coupon.value / 100) : coupon.value);
+    if (!couponOff) throw bad(`${coupon.code} can't be added to pieces already in the combo offer`, { code: "coupon" });
   }
+  const discount = combo + couponOff;
   const shipping = subtotal >= s.freeShippingAt ? 0 : s.shippingFee;
   const express = speed === "express" ? s.expressFee : 0;
   const cod = payment === "cod" ? s.codFee : 0;
-  return { subtotal, discount, shipping, express, cod, total: subtotal - discount + shipping + express + cod };
+  return { subtotal, discount, combo, couponOff, shipping, express, cod, total: subtotal - discount + shipping + express + cod };
 }
 
-/* The coupon is shared between the lines by price, so every piece has a price of its own when it is
+/* A discount is shared between the lines by price, so every piece has a price of its own when it is
    cancelled or returned. Rupees left over by rounding go to the biggest remainders. */
 export function shareDiscount(lines, discount, subtotal) {
   const shares = lines.map((l, at) => { const exact = subtotal ? discount * l.price * l.qty / subtotal : 0; return { at, base: Math.floor(exact), rest: exact % 1 }; });
@@ -176,7 +197,7 @@ export function publicOrder(o, settings) {
     canInvoice: canInvoice(o), paidWith: o.paid_with || "", cancelledAt: o.cancelled_at, cancelledBy: o.cancelled_by, cancelReason: o.cancel_reason,
     // sent: Razorpay has passed it to the bank, or the store paid it by hand
     refunds: o.money_back.map(r => ({ amount: r.amount / 100, sent: r.status === "processed", ref: r.ref || "", byHand: r.manual, date: r.at })),
-    totals: { subtotal: o.subtotal, discount: o.discount, shipping: o.shipping + o.express_fee + o.cod_fee, total: o.total, payable: o.payable },
+    totals: { subtotal: o.subtotal, discount: o.discount, combo: o.combo_discount, shipping: o.shipping + o.express_fee + o.cod_fee, total: o.total, payable: o.payable },
   };
 }
 
@@ -266,7 +287,7 @@ export async function placeOrder(d, user) {
       const lines = new Map();
       for (const it of d.items) {
         const [v] = await q(
-          `select v.id, p.id as product_id, c.id as color_id, p.name, c.name as color, v.size, v.length, v.feeding, p.price, p.mrp
+          `select v.id, p.id as product_id, c.id as color_id, p.name, c.name as color, v.size, v.length, v.feeding, p.price, p.mrp, 'combo' = any(p.tags) as combo
            from product_variants v join products p on p.id = v.product_id join product_colors c on c.id = v.color_id
            where v.active and p.status = 'active' and p.id = $1 and c.id = $2 and v.size = $3 and v.length = $4 and v.feeding = $5`,
           [it.id, it.colorId, it.size, it.length || "", it.feeding || ""]);
@@ -284,21 +305,22 @@ export async function placeOrder(d, user) {
         }
       }
 
-      const subtotal = [...lines.values()].reduce((s, l) => s + l.price * l.qty, 0);
+      const bought = [...lines.values()], subtotal = sum(bought, l => l.price * l.qty);
+      const combo = comboOffer(bought, settings), rest = bought.map((l, n) => ({ price: l.price * l.qty - combo.used[n], qty: 1 })), restTotal = sum(rest, l => l.price);
       const coupon = d.coupon ? await findCoupon(q, d.coupon, { email, userId: user?.id }, { lock: true }) : null;
-      const t = priceOrder({ subtotal, coupon, speed: d.speed, payment: d.payment, settings });
+      const t = priceOrder({ subtotal, combo: combo.discount, rest: restTotal, coupon, speed: d.speed, payment: d.payment, settings });
       if (t.total !== d.expectedTotal) throw conflict("A price or delivery fee has changed since you opened this page. Please check the new total.", { code: "price" });
 
       const paidAlready = t.total === 0;
       const pending = d.payment === "online" && !paidAlready;
       const [o] = await q(
         `insert into orders (access_token, client_key, user_id, email, phone, address, gift_note, speed, status, payment_method, payment_status,
-           subtotal, discount, shipping, express_fee, cod_fee, total, payable, coupon_code, expires_at)
-         values ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$17,$18, case when $19 then now() + interval '${HOLD_MINUTES} minutes' end)
+           subtotal, discount, shipping, express_fee, cod_fee, total, payable, coupon_code, combo_discount, expires_at)
+         values ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$17,$18,$19, case when $20 then now() + interval '${HOLD_MINUTES} minutes' end)
          returning id, number`,
         [newToken(), d.clientKey, owner?.id || null, email, d.phone, JSON.stringify(d.address), d.gift, d.speed, pending ? "pending" : "confirmed", d.payment, paidAlready ? "paid" : "unpaid",
-          t.subtotal, t.discount, t.shipping, t.express, t.cod, t.total, coupon?.code || null, pending]);
-      const bought = [...lines.values()], shares = shareDiscount(bought, t.discount, t.subtotal);
+          t.subtotal, t.discount, t.shipping, t.express, t.cod, t.total, coupon?.code || null, t.combo, pending]);
+      const shares = shareDiscount(rest, t.couponOff, restTotal).map((x, n) => x + combo.off[n]);
       for (const [n, l] of bought.entries()) {
         await q(`insert into order_items (order_id, product_id, variant_id, color_id, name, color, size, length, feeding, price, mrp, qty, discount)
                  values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, [o.id, l.product_id, l.id, l.color_id, l.name, l.color, l.size, l.length, l.feeding, l.price, l.mrp, l.qty, shares[n]]);

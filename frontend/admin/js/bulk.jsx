@@ -5,7 +5,7 @@
 const BULK_ACTIONS = [
   ["Status", [["status:active", "Put on sale"], ["status:draft", "Make drafts"], ["status:archived", "Archive"]]],
   ["Catalogue", [["category", "Move to a category…"], ["occasion", "Set the occasion…"], ["hue", "Set the colour family…"]]],
-  ["Labels", [["tag:new", "Mark as new arrivals"], ["untag:new", "Take off new arrival"], ["tag:bestseller", "Mark as bestsellers"], ["untag:bestseller", "Take off bestseller"]]],
+  ["Labels", [["tag:new", "Mark as new arrivals"], ["untag:new", "Take off new arrival"], ["tag:bestseller", "Mark as bestsellers"], ["untag:bestseller", "Take off bestseller"], ["tag:combo", "Put in the combo offer"], ["untag:combo", "Take out of the combo offer"]]],
   ["Other", [["price", "Change the price…"], ["delete", "Delete…"]]],
 ];
 const nextPrice = (price, how, by) => Math.max(1, Math.round(how === "set" ? by : price * (1 + (how === "up" ? by : -by) / 100)));

@@ -127,4 +127,6 @@ export const settings = z.object({
   gstin: z.string().trim().toUpperCase().regex(/^(\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d])?$/, "A GSTIN has 15 letters and numbers").default(""),
   instagram: z.string().trim().regex(/^@?[\w.]{0,30}$/, "Only the name, like yaazhmugai").transform(v => v.replace("@", "")).default(""),
   heroTitle: text(80), heroText: optional(200), featureTitle: optional(80), featureText: optional(400), featureOccasion: optional(60),
-});
+  comboOn: z.boolean().optional(), comboKind: z.enum(["price", "pct", "flat"]).optional(), comboValue: rupees.optional(),
+}).refine(s => !s.comboOn || s.comboValue >= 1, { path: ["comboValue"], message: "Enter an amount to switch the combo offer on" })
+  .refine(s => s.comboKind !== "pct" || !(s.comboValue > 100), { path: ["comboValue"], message: "A percentage can't be more than 100" });

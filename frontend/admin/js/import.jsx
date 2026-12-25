@@ -481,7 +481,7 @@ function ImportField({ k, value, onChange, d, opt, placeholder, base, shown, pho
   }
   if (k === "tags") {
     const flip = v => onChange(value.includes(v) ? value.filter(x => x !== v) : [...value, v]);
-    return <div className="ticks"><Tick checked={value.includes("new")} onChange={() => flip("new")}>New arrival</Tick><Tick checked={value.includes("bestseller")} onChange={() => flip("bestseller")}>Bestseller</Tick></div>;
+    return <div className="ticks"><Tick checked={value.includes("new")} onChange={() => flip("new")}>New arrival</Tick><Tick checked={value.includes("bestseller")} onChange={() => flip("bestseller")}>Bestseller</Tick><Tick checked={value.includes("combo")} onChange={() => flip("combo")}>Combo offer (any 3)</Tick></div>;
   }
   if (["description", "details", "care"].includes(k)) return <textarea className="input" rows={k === "care" ? 2 : 3} placeholder={placeholder || (k === "details" ? "One point on each line" : "")} value={value ?? ""} onChange={e => onChange(e.target.value)} />;
   return <input className="input" type={num ? "number" : "text"} min="0" placeholder={placeholder} value={value ?? ""} onChange={e => onChange(e.target.value)} onWheel={e => e.target.blur()} />;

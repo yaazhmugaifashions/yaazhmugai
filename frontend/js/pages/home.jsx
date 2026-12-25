@@ -74,7 +74,7 @@ function PromiseStrip() {
 /* ---------------- Categories ----------------
    A list to read. With a mouse, the picture for a row floats beside the pointer. */
 function Categories() {
-  const rows = CATEGORIES.map(c => [c, PRODUCTS.filter(p => p.category === c.id && !p.gone)]).filter(([, l]) => l.length);
+  const rows = [...CATEGORIES.map(c => [c, PRODUCTS.filter(p => p.category === c.id && !p.gone)]), [{ id: "+combo", name: "Combo offer", note: comboLabel(), to: COMBO_LINK }, comboPieces()]].filter(([, l]) => l.length);
   const [on, setOn] = useState(null);
   const float = useRef(null);
   if (!rows.length) return null;
@@ -89,7 +89,7 @@ function Categories() {
       <SectionHead title="What are you looking for?" />
       <div className="kinds" onPointerMove={follow} onPointerLeave={() => setOn(null)}>
         {rows.map(([c, l]) => (
-          <Link key={c.id} to={`/shop?cat=${c.id}`} className="kind" onPointerEnter={ev => ev.pointerType === "mouse" && setOn(c.id)}>
+          <Link key={c.id} to={c.to || `/shop?cat=${c.id}`} className="kind" onPointerEnter={ev => ev.pointerType === "mouse" && setOn(c.id)}>
             <b>{c.name}</b>
             <span className="kind-note">{c.note}</span>
             <span className="kind-count">{l.length} {l.length === 1 ? "piece" : "pieces"}</span>

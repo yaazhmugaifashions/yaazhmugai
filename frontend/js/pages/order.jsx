@@ -376,7 +376,8 @@ function OrderBill({ order, eta, children }) {
       </div>}
       <dl className="bill-rows">
         <div><dt>{countPieces(count)}</dt><dd>{formatINR(totals.subtotal)}</dd></div>
-        {totals.discount > 0 && <div className="is-off"><dt>Coupon {order.coupon}</dt><dd>−{formatINR(totals.discount)}</dd></div>}
+        {totals.combo > 0 && <div className="is-off"><dt>Combo offer</dt><dd>−{formatINR(totals.combo)}</dd></div>}
+        {totals.discount > (totals.combo || 0) && <div className="is-off"><dt>Coupon {order.coupon}</dt><dd>−{formatINR(totals.discount - (totals.combo || 0))}</dd></div>}
         <div><dt>Shipping and fees</dt><dd>{totals.shipping ? formatINR(totals.shipping) : "Free"}</dd></div>
         {off > 0 && status !== "cancelled" && <div className="is-off"><dt>Cancelled pieces</dt><dd>−{formatINR(off)}</dd></div>}
         {taken > 0 && due > 0 && !closed && <div><dt>Paid so far</dt><dd>−{formatINR(taken)}</dd></div>}

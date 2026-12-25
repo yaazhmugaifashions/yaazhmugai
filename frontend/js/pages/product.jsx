@@ -190,6 +190,7 @@ function ProductPage({ route }) {
           {p.reviews > 0 && <a href={"#/product/" + p.slug} onClick={e => { e.preventDefault(); document.getElementById("reviews").scrollIntoView({ behavior: "smooth" }); }} className="pdp-rating"><Stars value={p.rating} count={p.reviews} /> <span className="muted small">Read reviews</span></a>}
           <Price p={p} large />
           <p className="muted small">Inclusive of all taxes · {p.fabric}</p>
+          <ComboNote p={p} />
 
           <div className="pdp-opts" ref={buyRef}>
             <div className="opt-label">Colour <b>{p.colors[color].name}</b></div>

@@ -8,7 +8,7 @@
    { list: [...] } or { rows: [[name, value], ...] }.
 ------------------------------------------------------------------- */
 
-const POLICIES_UPDATED = "17 December 2026"; // change this when you change the wording
+const POLICIES_UPDATED = "25 December 2026"; // change this when you change the wording
 
 /* Delivery times, shown on product pages, at checkout, in Help and in the shipping policy */
 const DELIVERY = { standard: "3 to 6 business days", express: "1 to 2 business days" };
@@ -111,7 +111,7 @@ function storePages(s) {
         { title: "Products", body: ["We describe each piece, its fabric, its sizes and its care as accurately as we can. Colours can look a little different from one screen to another. Measurements are a guide and may vary slightly from piece to piece."] },
         { title: "Prices and payment", body: [
           "The price of every product is shown on its page in Indian rupees. Delivery and any cash on delivery fee are added at checkout, and you see the full amount before you pay.",
-          `You can pay by UPI, debit or credit card or net banking through Razorpay${s.codEnabled ? `, or by cash on delivery${s.codFee > 0 ? ` for a fee of ${inr(s.codFee)}` : ""}` : ""}. A discount code can be used only under the conditions shown with it.`,
+          `You can pay by UPI, debit or credit card or net banking through Razorpay${s.codEnabled ? `, or by cash on delivery${s.codFee > 0 ? ` for a fee of ${inr(s.codFee)}` : ""}` : ""}. A discount code can be used only under the conditions shown with it.${s.comboOn && s.comboValue > 0 ? " The combo offer applies to every 3 pieces marked for it, and a discount code does not count on those pieces." : ""}`,
         ] },
         { title: "When an order is accepted", body: ["We confirm your order on screen and by email once payment succeeds, or once you place a cash on delivery order. If a piece turns out to be unavailable, or a price was shown wrongly by mistake, we may cancel the order. We will tell you and refund everything you paid."] },
         { title: "Delivery, cancellation and returns", body: ["Delivery times and fees are in our [shipping policy](/shipping-policy). How to cancel or return an order, and when refunds arrive, is in our [cancellation and refund policy](/refund-policy)."] },

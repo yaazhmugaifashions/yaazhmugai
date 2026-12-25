@@ -39,18 +39,19 @@ function ShopPage({ route }) {
   const edit = q.edit && getEdit(q.edit);
   const hue = q.hue && getHue(q.hue);
   const cat = q.cat && getCat(q.cat);
+  const combo = q.tag === "combo";
   const kind = kindFor(q);
   const kinds = cat ? kindsOf(cat) : [];
   const title = q.q ? `“${q.q}”` : kind ? kind.name : cat ? cat.name : edit ? edit.name : hue ? hue.name : q.under ? `Under ${formatINR(+q.under)}`
-    : q.tag === "bestseller" ? "Bestsellers" : q.tag === "new" ? "New arrivals" : q.feeding === "1" ? "Feeding-friendly" : q.feeding === "0" ? "Non-feeding" : "All products";
-  const sub = q.q ? "" : cat ? cat.note && cat.note + "." : edit ? edit.line : SETTINGS.heroText;
+    : q.tag === "bestseller" ? "Bestsellers" : q.tag === "new" ? "New arrivals" : combo ? "Combo offer" : q.feeding === "1" ? "Feeding-friendly" : q.feeding === "0" ? "Non-feeding" : "All products";
+  const sub = q.q ? "" : cat ? cat.note && cat.note + "." : edit ? edit.line : combo ? (list.length ? `${comboLabel()}. Add ${COMBO_SIZE} to your bag and the offer is applied.` : "") : SETTINGS.heroText;
 
   const sortLabel = q.sort && q.sort !== "featured" && SORTS.find(s => s.id === q.sort);
   const activeChips = [
     cat && { label: cat.name, clear: () => setQ({ cat: "", length: "" }) },
     edit && { label: edit.name, clear: () => setQ({ edit: "" }) },
     hue && { label: hue.name, clear: () => setQ({ hue: "" }) },
-    q.tag && { label: q.tag === "new" ? "New arrivals" : "Bestsellers", clear: () => setQ({ tag: "" }) },
+    q.tag && { label: { new: "New arrivals", combo: "Combo offer" }[q.tag] || "Bestsellers", clear: () => setQ({ tag: "" }) },
     q.under && { label: `Under ${formatINR(+q.under)}`, clear: () => setQ({ under: "" }) },
     q.q && { label: `Search: ${q.q}`, clear: () => setQ({ q: "" }) },
     ...listOf(q.price).map(id => PRICE_BANDS.find(b => b.id === id)).filter(Boolean).map(b => ({ label: b.label, clear: () => toggleIn("price", b.id) })),
@@ -106,10 +107,10 @@ function ShopPage({ route }) {
         {sub && <p>{sub}</p>}
       </div>
       <nav className="shop-tabs" aria-label="Category">
-        {[{ id: "", name: "All" }, ...CATEGORIES].map(c => {
-          const pic = PRODUCTS.find(p => (!c.id || p.category === c.id) && !p.gone) || PRODUCTS[0];
-          const on = (q.cat || "") === c.id;
-          return <button key={c.id} className={on ? "is-on" : ""} aria-pressed={on} onClick={() => setQ({ cat: c.id, length: "", feeding: "", edit: "" }, false)}>{pic && <span className="shop-tab-pic" aria-hidden="true"><ProductArt product={pic} /></span>}{c.name}</button>;
+        {[{ id: "", name: "All" }, ...CATEGORIES, ...(comboPieces().length ? [{ id: "", name: "Combo offer", tag: "combo" }] : [])].map(c => {
+          const pic = c.tag ? comboPieces()[0] : PRODUCTS.find(p => (!c.id || p.category === c.id) && !p.gone) || PRODUCTS[0];
+          const on = (q.cat || "") === c.id && (!!c.id || combo === !!c.tag);
+          return <button key={c.id || c.name} className={on ? "is-on" : ""} aria-pressed={on} onClick={() => setQ({ cat: c.id, tag: c.tag || (combo ? "" : q.tag), length: "", feeding: "", edit: "" }, false)}>{pic && <span className="shop-tab-pic" aria-hidden="true"><ProductArt product={pic} /></span>}{c.name}</button>;
         })}
       </nav>
       {kinds.length > 0 && (
@@ -118,6 +119,7 @@ function ShopPage({ route }) {
           {kinds.map(k => <Link key={k.id} to={shopLink({ cat: cat.id, ...k.query, sort: q.sort })} className={kind && kind.id === k.id ? "is-on" : ""} aria-current={kind && kind.id === k.id ? "page" : undefined}>{k.short}</Link>)}
         </nav>
       )}
+      {combo && <div className="pad"><ComboMeter /></div>}
       <div className="shop-bar">
         <button className="btn btn--ghost btn--sm" onClick={() => setFiltersOpen(true)} aria-haspopup="dialog">
           <Icon name="filter" size={16} /> Filters and sort{panelCount > 0 && <span className="count-dot">{panelCount}</span>}

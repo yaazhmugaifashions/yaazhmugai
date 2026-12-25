@@ -23,7 +23,7 @@ export const FEEDING_OPTIONS = [
 export const PATTERNS = ["plain", "zari", "buta", "stripe", "dots", "checks", "leaf", "wave", "trellis"];
 export const DRAWINGS = ["dress", "kurta", "top", "coord", "saree", "dupatta"];
 
-export const TAGS = ["new", "bestseller"];
+export const TAGS = ["new", "bestseller", "combo"]; // combo: counts towards the combo offer
 
 export const STATES = [
   "Tamil Nadu", "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana",
@@ -40,6 +40,10 @@ export const DEFAULT_SETTINGS = {
   codFee: 49,
   codEnabled: true,
   lowStockAt: 3,
+  // the combo offer on any 3 pieces tagged "combo". kind: "price" (3 for that much), "pct" or "flat" (off every 3)
+  comboOn: false,
+  comboKind: "price",
+  comboValue: 0,
   returnDays: 7,
   autoRefund: true, // send refunds for cancelled orders through Razorpay without waiting for an admin
   announcement: "Free shipping above ₹2,999. Take 15% off your first order with FIRSTBUD.",

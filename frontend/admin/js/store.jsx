@@ -235,6 +235,11 @@ function SettingsPage() {
             <Tick checked={f.codEnabled} onChange={v => put("codEnabled", v)}>Accept cash on delivery</Tick>
             <Tick checked={f.autoRefund !== false} onChange={v => put("autoRefund", v)}>Refund cancelled orders through Razorpay automatically</Tick>
           </div></section>
+          <section className="panel set"><div><h2>Combo offer</h2><p>For any 3 pieces you tick as "Combo offer" on their product page, or many at once from the <a className="link" href="#/products">product list</a>. It comes off in the bag by itself, once for every 3 pieces. A coupon doesn't count on pieces already in a set.</p></div><div className="form">
+            <div className="wide"><Tick checked={f.comboOn} onChange={v => put("comboOn", v)}>Switched on</Tick></div>
+            <Field label="What they get"><select className="input" value={f.comboKind} onChange={e => put("comboKind", e.target.value)}><option value="price">Any 3 for a fixed price</option><option value="pct">A percentage off any 3</option><option value="flat">Rupees off any 3</option></select></Field>
+            {text("comboValue", { price: "Price for 3, in rupees", pct: "Percent off", flat: "Rupees off every 3" }[f.comboKind], { type: "number", hint: f.comboKind === "price" ? "Three pieces that already cost less keep their own prices" : "" })}
+          </div></section>
           <section className="panel set"><div><h2>Business and contact</h2><p>Shown in the footer, on the contact page and in your policies. Razorpay compares these with your account, so use the same name and address.</p><PolicyLinks missing={[["businessName", "business name"], ["phone", "phone number"], ["address", "full address with a pincode"]].filter(([k]) => k === "address" ? !/\d{6}/.test(opt.settings.address.replace(/\s/g, "")) : !opt.settings[k]).map(([, name]) => name)} /></div><div className="form">
             {text("businessName", "Business name", { hint: "As registered, or the owner's full name" })}{text("gstin", "GSTIN", { hint: "Blank if you don't have one" })}
             {text("supportEmail", "Email shown to customers", { type: "email", hint: "Use one you read every day" })}{text("phone", "Phone number", { hint: "Like +91 98765 43210" })}

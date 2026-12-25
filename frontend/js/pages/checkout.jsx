@@ -122,7 +122,7 @@ function CheckoutPage() {
     setFailed(null);
     const address = Object.fromEntries(Object.keys(EMPTY_ADDR).map(k => [k, chosenAddr[k]]));
     const body = {
-      email, phone, address, gift, speed, payment: pay, coupon: totals.discount > 0 ? state.coupon.code : null, expectedTotal: grand,
+      email, phone, address, gift, speed, payment: pay, coupon: totals.couponOff > 0 ? state.coupon.code : null, expectedTotal: grand,
       items: totals.lines.map(l => ({ id: l.id, colorId: l.colorId, size: l.size, length: l.length, feeding: l.feeding, qty: l.qty })),
     };
     const text = JSON.stringify(body);

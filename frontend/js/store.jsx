@@ -88,14 +88,17 @@ function computeTotals(cart, coupon) {
   const problem = lines.some(l => l.left < l.qty);
   const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
   const mrpTotal = lines.reduce((s, l) => s + (l.product.mrp || l.product.price) * l.qty, 0);
-  let discount = 0, couponError = null;
+  const combo = comboOf(lines), rest = subtotal - combo.used;
+  let couponOff = 0, couponError = null;
   if (coupon) {
     if (subtotal < coupon.min) couponError = `Add ${formatINR(coupon.min - subtotal)} more to use ${coupon.code}`;
-    else discount = Math.min(subtotal, coupon.type === "pct" ? Math.round(subtotal * coupon.value / 100) : coupon.value);
+    else couponOff = Math.min(rest, coupon.type === "pct" ? Math.round(rest * coupon.value / 100) : coupon.value);
+    if (!couponError && subtotal && !couponOff) couponError = `${coupon.code} can't be added to pieces already in the combo offer`;
   }
+  const discount = combo.discount + couponOff;
   const shipping = subtotal === 0 || subtotal >= SETTINGS.freeShippingAt ? 0 : SETTINGS.shippingFee;
   const count = lines.reduce((s, l) => s + l.qty, 0);
-  return { lines, subtotal, mrpTotal, savings: mrpTotal - subtotal + discount, discount, shipping, total: subtotal - discount + shipping, count, coupon, couponError, problem };
+  return { lines, subtotal, mrpTotal, savings: mrpTotal - subtotal + discount, discount, combo, couponOff, shipping, total: subtotal - discount + shipping, count, coupon, couponError, problem };
 }
 
 const StoreContext = createContext(null);

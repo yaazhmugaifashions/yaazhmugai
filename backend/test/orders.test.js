@@ -11,7 +11,7 @@ const { seed } = await import("../src/seed.js");
 const { saveAdmin } = await import("../src/auth.js");
 const { createApp } = await import("../src/app.js");
 const { outbox } = await import("../src/mail.js");
-const { shareDiscount, worth } = await import("../src/orders.js");
+const { comboOffer, shareDiscount, worth } = await import("../src/orders.js");
 
 let server, base, cookie, silk, kurti, buyers = 0;
 const send = async (method, path, body, headers = {}) => {
@@ -397,4 +397,67 @@ test("nothing is ever lost, whatever is done to an order and in whatever order",
   for (const v of await query("select v.id, v.stock, coalesce(sum(m.change), 0)::int as n from product_variants v left join stock_movements m on m.variant_id = v.id group by v.id")) {
     if (used.has(Number(v.id))) assert.equal(v.stock, start.get(Number(v.id)) + v.n - (moved.get(Number(v.id)) || 0), "every stock change is written down");
   }
+});
+
+test("the combo offer counts every 3 pieces, dearest first, to the rupee", () => {
+  const on = (comboKind, comboValue) => ({ comboOn: true, comboKind, comboValue });
+  const lines = [{ price: 500, qty: 2, combo: true }, { price: 9000, qty: 3, combo: false }, { price: 400, qty: 1, combo: true }, { price: 100, qty: 1, combo: true }];
+  const price = comboOffer(lines, on("price", 999));
+  assert.equal(price.discount, 401); // 500 + 500 + 400, and the piece at 100 is left out
+  assert.deepEqual(price.used, [1000, 0, 400, 0]);
+  assert.equal(price.off.reduce((a, b) => a + b, 0), 401);
+  assert.equal(price.off[1] + price.off[3], 0);
+  assert.equal(comboOffer(lines, on("pct", 10)).discount, 140);
+  assert.equal(comboOffer(lines, on("flat", 200)).discount, 200);
+  assert.equal(comboOffer([{ price: 500, qty: 7, combo: true }], on("flat", 200)).discount, 400, "two sets, one piece over");
+  const dear = comboOffer(lines, on("price", 5000));
+  assert.equal(dear.discount, 0, "an offer never makes a set cost more");
+  assert.deepEqual(dear.used, [0, 0, 0, 0], "and then a coupon still counts on them");
+  assert.equal(comboOffer(lines, { ...on("pct", 10), comboOn: false }).discount, 0);
+  assert.equal(comboOffer([{ price: 500, qty: 2, combo: true }], on("pct", 10)).discount, 0);
+});
+
+test("an order with the combo offer, a coupon beside it, and a returned piece", async () => {
+  await admin("PUT", "/settings", { ...(await admin("GET", "/options")).settings, comboOn: true, comboValue: 0 }, 400);
+  await admin("POST", "/products/bulk", { ids: [kurti.id], action: "tag", value: "combo" });
+  const undo = await settings({ comboOn: true, comboKind: "price", comboValue: 1999 });
+  const { settings: shown, products } = (await send("GET", "/api/store")).body;
+  assert.equal(shown.comboValue, 1999);
+  assert.ok(products.find(p => p.id === kurti.id).tags.includes("combo"));
+
+  const line = (p, n) => ({ id: p.id, colorId: p.colors[0].id, size: p.sizes[0], length: p.lengths?.[0] ?? null, feeding: p.feeding ? "none" : null, qty: n });
+  const buy = (items, coupon, expectedTotal) => {
+    const n = ++buyers;
+    return send("POST", "/api/orders", {
+      clientKey: crypto.randomUUID(), email: `b${n}@example.com`, phone: String(9000000000 + n), gift: "", speed: "standard", payment: "online", coupon, items, expectedTotal,
+      address: { name: "Anu", phone: "9876543210", line1: "1 Road", city: "Salem", state: "Tamil Nadu", pin: "636001" },
+    });
+  };
+  // 3 kurtis at 899 for 1999, with delivery
+  assert.equal((await buy([line(kurti, 3)], null, 2697 + 99)).status, 409, "the old price is refused");
+  const first = await buy([line(kurti, 3)], null, 1999 + 99);
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  assert.deepEqual([first.body.totals.combo, first.body.totals.discount], [698, 698]);
+  assert.equal((await buy([line(kurti, 3)], "FIRSTBUD", 1999 + 99)).status, 400, "a coupon has nothing to count on");
+
+  // a fourth kurti and a co-ord are outside the set, so 15% comes off those two only
+  const off = Math.round((899 + 6490) * 0.15);
+  const both = await buy([line(kurti, 4), line(silk, 1)], "FIRSTBUD", 1999 + 899 + 6490 - off);
+  assert.equal(both.status, 201, JSON.stringify(both.body));
+  assert.deepEqual([both.body.totals.combo, both.body.totals.discount], [698, 698 + off]);
+  assert.equal(both.body.items.reduce((n, i) => n + i.discount, 0), 698 + off);
+
+  // sending back one of the three gives back what that piece cost in the set
+  const paid = await shopper(first.body, "POST", "/pay/test");
+  await deliver(paid);
+  const asked = await shopper(paid, "POST", "/returns", { items: pieces(paid, 1), kind: "size" }, 201);
+  await admin("POST", `/orders/${paid.id}/returns/${asked.returns[0].id}/answer`, { approve: true, message: "" });
+  const back = await full(paid);
+  assert.ok(Math.abs(worth(back.items[0], 0, 1) - 1999 / 3) < 1);
+  assert.equal([0, 1, 2].reduce((n, k) => n + worth(back.items[0], k, 1), 0), 1999);
+
+  const pdf = await fetch(`${base}/api/orders/${paid.id}/invoice`, { headers: { "x-order-token": paid.token } });
+  assert.equal(pdf.status, 200);
+  await undo();
+  await admin("POST", "/products/bulk", { ids: [kurti.id], action: "untag", value: "combo" });
 });

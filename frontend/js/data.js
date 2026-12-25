@@ -92,7 +92,7 @@ function passes(p, q) {
   return (!q.cat || p.category === q.cat)
     && (!q.edit || p.edit === q.edit)
     && (!q.hue || p.hue === q.hue)
-    && (!q.tag || p.tags.includes(q.tag))
+    && (!q.tag || (q.tag === "combo" ? inCombo(p) : p.tags.includes(q.tag)))
     && (!t || searchText(p).includes(t))
     && (!q.under || p.price < +q.under)
     && (!bands.length || bands.some(b => b.test(p)))
@@ -107,6 +107,28 @@ const shopLink = q => {
   const s = new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString();
   return "/shop" + (s ? "?" + s : "");
 };
+
+/* ------------------------------------------------------------------
+   The combo offer: any 3 of the pieces tagged "combo". The offer is set
+   in the admin panel; while it is off, nothing about it shows.
+------------------------------------------------------------------- */
+const COMBO_SIZE = 3, COMBO_LINK = "/shop?tag=combo";
+const inCombo = p => !!SETTINGS.comboOn && SETTINGS.comboValue > 0 && p.tags.includes("combo");
+const comboPieces = () => PRODUCTS.filter(p => inCombo(p) && !p.gone);
+/* "Any 3 for ₹999" or "10% off any 3" */
+const comboLabel = () => SETTINGS.comboKind === "price" ? `Any ${COMBO_SIZE} for ${formatINR(SETTINGS.comboValue)}`
+  : `${SETTINGS.comboKind === "pct" ? SETTINGS.comboValue + "%" : formatINR(SETTINGS.comboValue)} off any ${COMBO_SIZE}`;
+/* The same sums as comboOffer() in the backend. used: how much of the bag is in a set, where a coupon doesn't count. */
+function comboOf(lines) {
+  const prices = lines.filter(l => inCombo(l.product)).flatMap(l => Array(l.qty).fill(l.product.price)).sort((a, b) => b - a);
+  let discount = 0, used = 0;
+  for (let i = 0; i + COMBO_SIZE <= prices.length; i += COMBO_SIZE) {
+    const full = prices.slice(i, i + COMBO_SIZE).reduce((a, b) => a + b, 0), v = SETTINGS.comboValue;
+    const less = SETTINGS.comboKind === "pct" ? Math.round(full * v / 100) : SETTINGS.comboKind === "flat" ? Math.min(full, v) : Math.max(0, full - v);
+    if (less) { discount += less; used += full; }
+  }
+  return { discount, used, count: prices.length };
+}
 
 /* A category's kinds that have something on sale, each with its address */
 const kindsOf = cat => (CATEGORY_KINDS[cat.id] || [])

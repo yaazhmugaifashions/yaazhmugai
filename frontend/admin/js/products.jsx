@@ -4,8 +4,11 @@
 
 const P_STATUS = { active: ["On sale", "good"], draft: ["Draft", ""], archived: ["Archived", "bad"] };
 
-const SHOWS = [["", "Everything"], ["active", "On sale"], ["draft", "Drafts"], ["archived", "Archived"], ["out", "Sold out"], ["low", "Running low"], ["nophoto", "No photo"]];
-const showing = { active: p => p.status === "active", draft: p => p.status === "draft", archived: p => p.status === "archived", out: p => p.status !== "archived" && p.outCount > 0, low: p => p.status !== "archived" && p.lowCount > 0, nophoto: p => p.status !== "archived" && !p.images.length };
+/* "any 3 for ₹999", or nothing while the offer is off */
+const comboText = s => !s.comboOn || !(s.comboValue > 0) ? "" : s.comboKind === "price" ? `any 3 for ${inr(s.comboValue)}` : `${s.comboKind === "pct" ? s.comboValue + "%" : inr(s.comboValue)} off any 3`;
+
+const SHOWS = [["", "Everything"], ["active", "On sale"], ["draft", "Drafts"], ["archived", "Archived"], ["out", "Sold out"], ["low", "Running low"], ["nophoto", "No photo"], ["combo", "Combo offer"]];
+const showing = { active: p => p.status === "active", draft: p => p.status === "draft", archived: p => p.status === "archived", out: p => p.status !== "archived" && p.outCount > 0, low: p => p.status !== "archived" && p.lowCount > 0, nophoto: p => p.status !== "archived" && !p.images.length, combo: p => p.tags.includes("combo") };
 
 function ProductsPage({ stock, route }) {
   const { opt } = useAdmin();
@@ -193,7 +196,8 @@ function Editor({ product, copyOf, initial, onSaved, children }) {
             <Field label="Category" error={errors.category}><select className="input" value={f.category} onChange={set("category")}>{opt.categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
             <Field label="Occasion"><select className="input" value={f.edit} onChange={set("edit")}><option value="">None</option>{opt.occasions.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
             <Field label="Colour family" hint="Used by the colour filter"><select className="input" value={f.hue} onChange={set("hue")}>{opt.hues.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
-            <div className="ticks"><Tick checked={f.tags.includes("new")} onChange={() => flip("tags", "new")}>New arrival</Tick><Tick checked={f.tags.includes("bestseller")} onChange={() => flip("tags", "bestseller")}>Bestseller</Tick></div>
+            <div className="ticks"><Tick checked={f.tags.includes("new")} onChange={() => flip("tags", "new")}>New arrival</Tick><Tick checked={f.tags.includes("bestseller")} onChange={() => flip("tags", "bestseller")}>Bestseller</Tick><Tick checked={f.tags.includes("combo")} onChange={() => flip("tags", "combo")}>Combo offer (any 3)</Tick></div>
+            {f.tags.includes("combo") && <p className="muted small">{comboText(opt.settings) ? <>Counts towards the combo offer: {comboText(opt.settings)}.</> : <>The combo offer is off, so shoppers don't see it yet. Switch it on in <a className="link" href="#/settings">Settings</a>.</>}</p>}
             <Field label="Position" error={errors.position} hint="Lower numbers come first in the shop"><input className="input" type="number" min="0" value={f.position} onChange={set("position")} /></Field>
             <Field label="Web address" error={errors.slug} hint={f.slug ? "/product/" + f.slug : "Made from the name if left blank"}><input className="input" value={f.slug} onChange={set("slug")} /></Field>
             <Field label="Pattern in the drawing" hint="Only shown until there are photos"><select className="input" value={f.pattern} onChange={set("pattern")}>{opt.patterns.map(x => <option key={x} value={x}>{x[0].toUpperCase() + x.slice(1)}</option>)}</select></Field>

@@ -185,7 +185,8 @@ export function makeInvoice(o, settings, buyer) {
   const total = o.payment_method === "cod" ? o.payable : o.total;
   const sums = [
     ["Subtotal", inr(o.subtotal)],
-    o.discount > 0 && [o.coupon_code ? `Coupon ${o.coupon_code}` : "Discount", inr(-o.discount)],
+    o.combo_discount > 0 && ["Combo offer", inr(-o.combo_discount)],
+    o.discount > o.combo_discount && [o.coupon_code ? `Coupon ${o.coupon_code}` : "Discount", inr(o.combo_discount - o.discount)],
     ["Shipping", o.shipping ? inr(o.shipping) : "Free"],
     o.express_fee > 0 && ["Express delivery", inr(o.express_fee)],
     o.cod_fee > 0 && ["Cash on delivery fee", inr(o.cod_fee)],

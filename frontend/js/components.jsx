@@ -76,12 +76,10 @@ function Announcement() {
   );
 }
 
-/* Every category in one place: the panel under "Categories", with each one's kinds beneath it */
+/* Every category in one place: the panel under "Categories", opened and closed by a click, with each one's kinds beneath it */
 function CategoryMenu({ route }) {
   const [open, setOpen] = useState(false);
   const box = useRef(null);
-  const wait = useRef(0);
-  const later = (v, ms) => { clearTimeout(wait.current); wait.current = setTimeout(() => setOpen(v), ms); };
   useEffect(() => { setOpen(false); }, [route.path, shopLink(route.query)]);
   useEscape(() => setOpen(false), open);
   useEffect(() => {
@@ -90,12 +88,11 @@ function CategoryMenu({ route }) {
     document.addEventListener("pointerdown", away);
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
-  useEffect(() => () => clearTimeout(wait.current), []);
-  const mouse = (e, v, ms) => e.pointerType === "mouse" && later(v, ms);
+  const combo = comboPieces()[0];
   const on = route.path === "/shop" && !!route.query.cat;
   return (
-    <div className={"cat-menu" + (open ? " is-open" : "")} ref={box} onPointerEnter={e => mouse(e, true, 90)} onPointerLeave={e => mouse(e, false, 200)}>
-      <button className={"nav-btn" + (on ? " is-active" : "")} aria-expanded={open} aria-controls="cat-panel" onClick={() => { clearTimeout(wait.current); setOpen(v => !v); }}>
+    <div className={"cat-menu" + (open ? " is-open" : "")} ref={box}>
+      <button className={"nav-btn" + (on ? " is-active" : "")} aria-expanded={open} aria-controls="cat-panel" onClick={() => setOpen(v => !v)}>
         Categories <Icon name="chevron" size={15} stroke={2} />
       </button>
       <div className="cat-panel" id="cat-panel" inert={open ? undefined : ""} onClick={e => e.target.closest("a") && setOpen(false)}>
@@ -118,6 +115,15 @@ function CategoryMenu({ route }) {
               </div>
             );
           })}
+          {combo && (
+            <div className="cat-col">
+              <Link to={COMBO_LINK} className={"cat-card" + (route.query.tag === "combo" ? " is-on" : "")}>
+                <span className="frame"><ProductArt product={combo} colorIndex={startColor(combo)} /></span>
+                <b>Combo offer</b>
+                <span>{comboLabel()}</span>
+              </Link>
+            </div>
+          )}
         </div>
         <div className="cat-foot">
           <Link to="/shop" className="link-arrow">All products <Icon name="arrow" size={16} /></Link>
@@ -147,6 +153,7 @@ function Header({ route }) {
     return () => clearTimeout(t);
   }, [ui.menuOpen]);
 
+  const combo = comboPieces().length > 0, comboOn = route.path === "/shop" && route.query.tag === "combo";
   const newIn = route.path === "/shop" && route.query.tag === "new" && !route.query.cat;
   return (
     <>
@@ -157,6 +164,7 @@ function Header({ route }) {
           <Link to="/" className={route.path === "/" ? "is-active" : ""}>Home</Link>
           <CategoryMenu route={route} />
           <Link to={shopLink({ tag: "new" })} className={newIn ? "is-active" : ""}>New arrivals</Link>
+          {combo && <Link to={COMBO_LINK} className={comboOn ? "is-active" : ""}>Combo offer</Link>}
           <PageLink slug="contact" className={route.path === "/contact" ? "is-active" : ""}>Contact us</PageLink>
         </nav>
         <Logo />
@@ -196,7 +204,8 @@ function Header({ route }) {
               </div>
             );
           })}
-          <Link to={shopLink({ tag: "new" })} style={{ "--i": CATEGORIES.length + 2 }} className={newIn ? "is-on" : ""}>New arrivals<Icon name="arrow" size={18} /></Link>
+          {combo && <Link to={COMBO_LINK} style={{ "--i": CATEGORIES.length + 2 }} className={comboOn ? "is-on" : ""}>Combo offer<Icon name="arrow" size={18} /></Link>}
+          <Link to={shopLink({ tag: "new" })} style={{ "--i": CATEGORIES.length + 3 }} className={newIn ? "is-on" : ""}>New arrivals<Icon name="arrow" size={18} /></Link>
         </nav>
         <nav className="menu-more" aria-label="More">
           <Link to="/wishlist"><Icon name="heart" />Wishlist{state.wishlist.length > 0 && <em>{state.wishlist.length}</em>}</Link>
@@ -241,6 +250,7 @@ function Footer() {
           <div>
             <h3>Shop</h3>
             {CATEGORIES.map(c => <Link key={c.id} to={`/shop?cat=${c.id}`}>{c.name}</Link>)}
+            {comboPieces().length > 0 && <Link to={COMBO_LINK}>Combo offer</Link>}
             <Link to="/shop?tag=new">New arrivals</Link>
           </div>
           <div>
@@ -328,7 +338,7 @@ function ProductCard({ p }) {
   const { toggleWish, inWish, openUi } = useStore();
   const [color, setColor] = useState(() => startColor(p));
   const wished = inWish(p.id);
-  const tag = p.gone ? "Sold out" : p.tags.includes("new") ? "New" : p.tags.includes("bestseller") ? "Bestseller" : null;
+  const tag = p.gone ? "Sold out" : inCombo(p) ? comboLabel() : p.tags.includes("new") ? "New" : p.tags.includes("bestseller") ? "Bestseller" : null;
   return (
     <article className="card">
       <div className="card-media">
@@ -380,6 +390,26 @@ function FreeShipMeter({ subtotal }) {
   );
 }
 
+/* How far the bag is from the next set of 3. onGo: closes the bag when the link is followed. */
+function ComboMeter({ onGo }) {
+  const { totals: { combo } } = useStore();
+  if (!combo.count) return null;
+  const short = (COMBO_SIZE - combo.count % COMBO_SIZE) % COMBO_SIZE;
+  if (!short && !combo.discount) return null; // these already cost less than the offer
+  return (
+    <div className="ship-meter combo-meter">
+      <p>{short ? <span>{combo.discount > 0 && <>Combo offer applied. </>}Add <b>{short} more</b> from the <Link to={COMBO_LINK} onClick={onGo}>combo offer</Link> to get {comboLabel().replace(/^A/, "a")}</span>
+        : <><Icon name="check" size={14} /> <span>Combo offer applied: you save <b>{formatINR(combo.discount)}</b></span></>}</p>
+    </div>
+  );
+}
+
+/* On a piece that is in the offer */
+function ComboNote({ p, onGo }) {
+  if (!inCombo(p)) return null;
+  return <p className="combo-note"><Icon name="tag" size={18} /><span><b>{comboLabel()}</b> with other combo pieces</span><Link to={COMBO_LINK} onClick={onGo}>See them</Link></p>;
+}
+
 function CartDrawer() {
   const { ui, closeUi, totals, dispatch, state } = useStore();
   const open = ui.cartOpen;
@@ -405,6 +435,7 @@ function CartDrawer() {
         ) : (
           <>
             <FreeShipMeter subtotal={totals.subtotal} />
+            <ComboMeter onGo={close} />
             <div className="drawer-lines">
               {totals.lines.map(l => (
                 <div className="line" key={l.key}>
@@ -432,7 +463,8 @@ function CartDrawer() {
             )}
             <div className="drawer-foot">
               <div className="sum-row"><span>Subtotal</span><b>{formatINR(totals.subtotal)}</b></div>
-              {totals.discount > 0 && <div className="sum-row good"><span>Coupon {state.coupon.code}</span><b>−{formatINR(totals.discount)}</b></div>}
+              {totals.combo.discount > 0 && <div className="sum-row good"><span>Combo offer</span><b>−{formatINR(totals.combo.discount)}</b></div>}
+              {totals.couponOff > 0 && <div className="sum-row good"><span>Coupon {state.coupon.code}</span><b>−{formatINR(totals.couponOff)}</b></div>}
               <p className="muted small">Taxes included. Shipping & coupons at checkout.</p>
               <div className="drawer-btns">
                 <Link to="/cart" className="btn btn--ghost" onClick={close}>View bag</Link>
@@ -590,6 +622,7 @@ function QuickView() {
           <h3>{p.name}</h3>
           <Stars value={p.rating} count={p.reviews} />
           <Price p={p} large />
+          <ComboNote p={p} onGo={close} />
           <p className="muted">{p.description}</p>
           <div className="opt-label">Colour <b>{p.colors[color].name}</b></div>
           <div className="swatches swatches--lg">
