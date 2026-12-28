@@ -81,11 +81,6 @@ Everyone has to sign in once more afterwards. To go back, remove `API_URL` and d
 
 The "Today" page in the admin panel lists whatever is still on a dummy value.
 
-## Closing the shop for a while
-
-While `CLOSED` is `true` in `frontend/closed.js`, every page of the shop and the admin panel shows only the message in
-that file. The API keeps running, so payments and refunds under way still finish. Set it to `false` and deploy to open again.
-
 ## What the admin panel does
 
 - **Products:** details, price, MRP, colours, sizes, lengths, feeding zips, draft or on sale

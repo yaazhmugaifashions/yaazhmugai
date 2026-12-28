@@ -11,7 +11,6 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { bundle, SITES } = require("./bundle");
-const closed = require("./closed");
 const PAGES = require("./js/policies").storePages({}).map(p => p.slug);
 
 const OUT = path.join(__dirname, ".vercel/output"), FILES = path.join(OUT, "static");
@@ -64,24 +63,9 @@ const headersFor = api => ({
   "X-Frame-Options": "SAMEORIGIN",
 });
 
-/* The holding page at every address (closed.js), and none of the shop's own files */
-function buildClosed(backend) {
-  fs.mkdirSync(FILES, { recursive: true });
-  fs.writeFileSync(path.join(FILES, "index.html"), closed.PAGE);
-  const routes = [
-    { src: "^/((?:api|uploads)/.*)$", dest: `${backend}/$1` },
-    { src: "^/.*$", headers: { ...headersFor(""), ...closed.HEADERS }, continue: true },
-    { src: "^/.*$", dest: "/index.html", status: closed.STATUS },
-    { handle: "filesystem" },
-  ];
-  fs.writeFileSync(path.join(OUT, "config.json"), JSON.stringify({ version: 3, routes }, null, 2));
-  console.log("Built only the holding page, because CLOSED is true in closed.js.");
-}
-
 async function main() {
-  const backend = backendUrl(), api = closed.CLOSED ? "" : await apiUrl();
+  const backend = backendUrl(), api = await apiUrl();
   fs.rmSync(OUT, { recursive: true, force: true });
-  if (closed.CLOSED) return buildClosed(backend);
   for (const f of COPY) fs.cpSync(path.join(__dirname, f), path.join(FILES, f), { recursive: true });
   for (const site of Object.keys(SITES)) {
     const { code, error } = await bundle(site, api);

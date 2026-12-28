@@ -14,13 +14,12 @@ const path = require("path");
 const os = require("os");
 const zlib = require("zlib");
 const { bundle, SITES } = require("./bundle");
-const closed = require("./closed");
 
 const ROOT = __dirname;
 const PAGES = require("./js/policies").storePages({}).map(p => "/" + p.slug); // the backend fills these in
 const PORT = Number(process.env.PORT) || 3000;
 const BACKEND = new URL(process.env.BACKEND_URL || "http://localhost:5000");
-const PRIVATE = ["server.js", "bundle.js", "build.js", "closed.js", "node_modules", "package.json", "package-lock.json"];
+const PRIVATE = ["server.js", "bundle.js", "build.js", "node_modules", "package.json", "package-lock.json"];
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -85,9 +84,7 @@ const server = http.createServer((req, res) => {
     urlPath = decodeURIComponent(url.pathname);
   } catch (e) { return plain(res, 400, "Bad request"); }
 
-  const forApi = /^\/(api|uploads)(\/|$)/.test(urlPath);
-  if (closed.CLOSED && !forApi) return res.writeHead(closed.STATUS, { "Content-Type": TYPES[".html"], ...closed.HEADERS }).end(req.method === "HEAD" ? undefined : closed.PAGE);
-  if (forApi || PAGES.includes(urlPath.replace(/\/$/, ""))) return passToBackend(req, res);
+  if (/^\/(api|uploads)(\/|$)/.test(urlPath) || PAGES.includes(urlPath.replace(/\/$/, ""))) return passToBackend(req, res);
   if (req.method !== "GET" && req.method !== "HEAD") return plain(res, 405, "Method not allowed");
   if (urlPath.includes("\0")) return plain(res, 400, "Bad request");
   if (SITES[urlPath]) return void bundle(urlPath).then(b => sendText(req, res, TYPES[".js"], b.code, b.etag), e => { console.error("  " + e.message); plain(res, 500, "Could not build the page"); });
