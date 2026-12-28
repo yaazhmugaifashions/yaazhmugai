@@ -15,6 +15,8 @@ import { shop, clearStore } from "./routes/shop.js";
 import { admin } from "./routes/admin.js";
 import { PAGE_PATHS, showPage } from "./pages.js";
 
+const closed = createRequire(import.meta.url)(path.join(FRONTEND_DIR, "closed.js"));
+
 export function createApp() {
   const app = express();
   app.set("trust proxy", config.trustProxy);
@@ -62,6 +64,7 @@ export function createApp() {
   app.use("/api", api);
 
   if (!live.storage) app.use("/uploads", express.static(UPLOADS_DIR, { maxAge: "1y", immutable: true, index: false }));
+  if (config.production && closed.CLOSED) app.use((req, res) => res.status(closed.STATUS).set(closed.HEADERS).type("html").send(closed.PAGE));
   app.get(PAGE_PATHS, showPage); // privacy policy, terms and so on
   // Live, this server also serves the shop and admin panel. While developing, frontend/server.js does.
   if (config.production) {
@@ -70,7 +73,7 @@ export function createApp() {
       const { code, etag } = await bundle(req.path);
       res.set({ ETag: etag, "Cache-Control": "no-cache" }).type("js").send(code);
     });
-    app.use(["/server.js", "/bundle.js", "/build.js", "/node_modules", "/package.json", "/package-lock.json"], (req, res) => res.status(404).type("text").send("Not found"));
+    app.use(["/server.js", "/bundle.js", "/build.js", "/closed.js", "/node_modules", "/package.json", "/package-lock.json"], (req, res) => res.status(404).type("text").send("Not found"));
     app.use(express.static(FRONTEND_DIR, { setHeaders: res => res.set("Cache-Control", "no-cache") }));
   } else app.get("/", (req, res) => res.type("text").send(`This is the YaazhMugai backend. The shop is at ${config.siteUrl}`));
   app.use((req, res) => res.status(404).type("text").send("Not found"));
