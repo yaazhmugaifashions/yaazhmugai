@@ -77,10 +77,7 @@ function StoryPage() {
   );
 }
 
-/* A link to a page that is also a real address, so copying or opening it in a new tab works */
-function PageLink({ slug, children, className }) {
-  return <a href={"/" + slug} className={className} onClick={e => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); navigate("/" + slug); }}>{children}</a>;
-}
+const PageLink = ({ slug, children, className }) => <Link to={"/" + slug} className={className}>{children}</Link>;
 
 const words = text => text.split(/(\[[^\]]+\]\([^)]+\))/).map((bit, i) => {
   const m = bit.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
@@ -119,8 +116,9 @@ function ContactWays() {
     { icon: "mail", title: "Email us", text: SETTINGS.supportEmail, href: "mailto:" + SETTINGS.supportEmail },
     SETTINGS.whatsapp && { icon: "chat", title: "WhatsApp us", text: "Opens a chat", href: "https://wa.me/" + SETTINGS.whatsapp },
     SETTINGS.phone && { icon: "call", title: "Call us", text: SETTINGS.phone, href: "tel:" + SETTINGS.phone.replace(/[^\d+]/g, "") },
-    { icon: "box", title: "Track an order", text: "With your order number", href: "#/track" },
-    { icon: "ruler", title: "Sizing and care", text: "Measurements and washing", href: "#/help" },
+    { icon: "box", title: "Track an order", text: "With your order number", to: "/track" },
+    { icon: "ruler", title: "Sizing and care", text: "Measurements and washing", to: "/help" },
   ].filter(Boolean);
-  return <div className="ways">{ways.map(w => <a key={w.title} href={w.href} {...(w.href.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {})}><Icon name={w.icon} size={24} stroke={1.4} /><b>{w.title}</b><span>{w.text}</span></a>)}</div>;
+  const inside = w => <><Icon name={w.icon} size={24} stroke={1.4} /><b>{w.title}</b><span>{w.text}</span></>;
+  return <div className="ways">{ways.map(w => w.to ? <Link key={w.title} to={w.to}>{inside(w)}</Link> : <a key={w.title} href={w.href} {...(w.href.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {})}>{inside(w)}</a>)}</div>;
 }

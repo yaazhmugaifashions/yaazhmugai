@@ -23,11 +23,23 @@ function Routes({ route }) {
     case "reset": return <ResetPage route={route} />;
     case "wishlist": return <WishlistPage />;
     case "profile": return <ProfilePage route={route} />;
-    case "story": return route.anchor ? <HelpPage route={route} /> : <StoryPage />; // the old address
     case "about": return <StoryPage />;
     case "help": return <HelpPage route={route} />;
     case "contact": case "privacy-policy": case "terms": case "shipping-policy": case "refund-policy": return <PolicyPage key={first} slug={first} />;
     default: return <NotFound />;
+  }
+}
+
+/* The page's title and the rest of its <head>: the same tags the server sends (see js/seo.js), kept
+   right as the shopper moves on. The server marks its own with data-page. */
+const SITE = (() => { const own = document.querySelector('link[rel="canonical"]'); return own ? new URL(own.href).origin : window.location.origin; })();
+function describe(tags) {
+  document.head.querySelectorAll("[data-page]").forEach(el => el.remove());
+  for (const [name, attributes, text] of tags) {
+    const el = document.createElement(name);
+    for (const [k, v] of Object.entries({ "data-page": "", ...attributes })) el.setAttribute(k, v);
+    if (text) el.textContent = text;
+    document.head.append(el);
   }
 }
 
@@ -42,11 +54,10 @@ function App() {
   }, [route.path]);
 
   useEffect(() => {
-    const titles = { home: "Women's clothing", shop: "Shop", product: "Product", cart: "Your bag", checkout: "Checkout", wishlist: "Wishlist", profile: "My account", story: "Our story", about: "Our story", help: "Help and sizing", order: "Your order", track: "Track an order", reset: "New password" };
-    const p = page === "product" && getProduct(route.parts[1]);
-    const words = storePages(SETTINGS).find(x => x.slug === page);
-    document.title = (p ? p.name : titles[page] || (words && words.title) || "YaazhMugai") + " — YaazhMugai";
-  }, [route.path]);
+    const titles = { cart: "Your bag", checkout: "Checkout", wishlist: "Wishlist", profile: "My account", order: "Your order", track: "Track an order", reset: "New password" };
+    const open = pageFor({ settings: SETTINGS, products: PRODUCTS, categories: CATEGORIES, occasions: EDITS }, storePages(SETTINGS), route, SITE);
+    describe(open ? headTags(open, SITE) : [["title", {}, (titles[page] || "YaazhMugai") + " — YaazhMugai"]]);
+  }, [route.path, shopLink(route.query)]);
 
   const minimal = page === "checkout";
   return (
@@ -75,8 +86,7 @@ function lift() {
   });
 }
 
-/* /privacy-policy and the like are real addresses. From here on the shop uses #/privacy-policy. */
-if (storePages({}).some(p => "/" + p.slug === location.pathname)) history.replaceState(null, "", "/" + location.search + (location.hash.startsWith("#/") ? location.hash : "#" + location.pathname + location.hash));
+tidyAddress();
 
 /* Fetch the catalogue and the signed-in account, then draw the shop */
 const root = ReactDOM.createRoot(document.getElementById("root"));

@@ -142,7 +142,7 @@ function Editor({ product, copyOf, initial, onSaved, children }) {
         text={product ? `${product.id}, ${product.variants.reduce((n, v) => n + v.stock, 0)} in stock` : copyOf ? `A copy of ${copyOf.name}. Change what's different, then add its photos and stock.` : "Start with the details. Photos and stock come next."}>
         {product && <div className="btns">
           <a className="btn" href={"#/products/new?from=" + product.id} title="Start a new product with these details"><Icon name="plus" size={19} />Make a copy</a>
-          {saved.status === "active" && <a className="btn" href={"/#/product/" + product.slug} target="_blank" rel="noreferrer"><Icon name="store" size={19} />View in store</a>}
+          {saved.status === "active" && <a className="btn" href={"/product/" + product.slug} target="_blank" rel="noreferrer"><Icon name="store" size={19} />View in store</a>}
         </div>}
       </Head>
 

@@ -79,6 +79,11 @@ On the backend, set `SITE_URL` to the shop's address on Vercel (sign-in and orde
 
 Everyone has to sign in once more afterwards. To go back, remove `API_URL` and deploy again.
 
+**How the pages are made there.** `npm run build` also packs a small Vercel function that makes the shop's pages with their
+words already in them (see "Addresses and search engines"). It needs no settings of its own: it reads the products from
+`BACKEND_URL`. A page is kept for a minute, so a new price can take a few minutes to reach search engines. Shoppers
+always get the newest one, because the shop asks the backend itself.
+
 The "Today" page in the admin panel lists whatever is still on a dummy value.
 
 ## What the admin panel does
@@ -90,6 +95,25 @@ The "Today" page in the admin panel lists whatever is still on a dummy value.
 - **Payments:** money in, failed attempts, refunds, cash on delivery still to collect, payments that need a look, and the Razorpay connection
 - **Activity:** who changed what, and when
 - **Also:** coupons, categories, occasions, customers, reviews, testimonials, delivery fees, home page text
+
+## Addresses and search engines
+
+Every page anyone may find has its own address: `/shop`, `/shop/kurtis`, `/product/…`, `/help` and the policy pages. The page
+arrives with its name, price, sizes and description already in it, so search engines and AI assistants can read it without
+running a script. Then the shop takes over in the browser. Old links with a `#`, such as `/#/product/…`, are sent to the new address.
+
+The bag, checkout, account and orders stay at `/#/…` on purpose. What follows a `#` is never sent to a server, and the link to
+an order holds the key to it.
+
+- `frontend/js/seo.js` decides the addresses, titles, descriptions and the facts given to search engines. The shop uses it too.
+- `frontend/pages.js` puts the words in the page, and makes `/sitemap.xml` and `/robots.txt`.
+- Prices, stock and ratings in those facts come from the catalogue. A rating is only given once a review is published.
+- **A product is only offered to search engines once it has a photo.** Until then its page works as usual but is left out of the
+  sitemap, and so is a category with no photographed product. The rule is `canBeListed` in `seo.js`.
+- A product's address comes from its web address in the admin panel. Changing that breaks links to the old one.
+- `frontend/images/share.png` is the picture shown when a page without a photo is shared.
+
+After going live, add the site in Google Search Console and Bing Webmaster Tools and give each the address of `/sitemap.xml`.
 
 ## Policy pages
 
@@ -153,6 +177,7 @@ for the whole shop.
     src/activity.js        wording for the admin activity list
     src/catalogue.js       products, colours, stock, settings
     src/storage.js         photos: Supabase Storage or the local folder
+    src/pages.js           the shop's pages, when this server serves them (made in frontend/pages.js)
     src/routes/shop.js     API for the shop
     src/routes/admin.js    API for the admin panel (payments.js: its Payments page)
     test/                  `npm test` (uses a throwaway database, never your real one)

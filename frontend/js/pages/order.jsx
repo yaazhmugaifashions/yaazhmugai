@@ -442,7 +442,7 @@ function OrderPage({ route }) {
   useEffect(() => {
     if (!order || started.current || route.query.pay !== "1") return;
     started.current = true;
-    window.history.replaceState(null, "", `#/order/${id}?t=${order.token}`);
+    window.history.replaceState(null, "", addressOf(`/order/${id}?t=${order.token}`));
     if (order.status === "pending") pay();
   }, [order]);
   // while waiting, pick up a payment or a refund that Razorpay reports later

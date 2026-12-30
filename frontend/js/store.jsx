@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------
-   App state + tiny hash router.
+   App state + tiny router.
    The bag, coupon and recently viewed pieces stay in this browser
    (localStorage). The account, addresses, orders and a signed-in
    shopper's wishlist live on the server.
@@ -228,40 +228,49 @@ function StoreProvider({ account, children }) {
 
 const useStore = () => useContext(StoreContext);
 
-/* ---------- Router ---------- */
-function parseHash() {
-  const h = window.location.hash.replace(/^#/, "") || "/";
-  const [rawPath, qs] = h.split("?");
-  const [path, anchor] = rawPath.split("#");
-  const query = Object.fromEntries(new URLSearchParams(qs || ""));
-  const parts = path.split("/").filter(Boolean);
-  return { path: path || "/", parts, query, anchor: anchor || null };
+/* ---------- Router ----------
+   Which pages have a real address, and which stay behind a #, is in js/seo.js. */
+
+/* Old links (/#/product/…, /#/shop?cat=…) are sent on to the page's real address */
+function tidyAddress() {
+  const { pathname, search, hash } = window.location;
+  const to = hash.startsWith("#/") ? addressOf(hash.slice(1)) : pathname === "/index.html" ? "/" : null;
+  if (to && to !== pathname + search + hash) history.replaceState(history.state, "", to);
+}
+function parseRoute() {
+  const { pathname, search, hash } = window.location;
+  return readAddress(hash.startsWith("#/") ? hash.slice(1) : pathname + search + hash);
 }
 
 function useRoute() {
-  const [route, setRoute] = useState(parseHash);
+  const [route, setRoute] = useState(parseRoute);
   useEffect(() => {
-    const on = () => setRoute(parseHash());
+    const on = () => { tidyAddress(); setRoute(parseRoute()); };
+    window.addEventListener("popstate", on);
     window.addEventListener("hashchange", on);
-    return () => window.removeEventListener("hashchange", on);
+    return () => { window.removeEventListener("popstate", on); window.removeEventListener("hashchange", on); };
   }, []);
   return route;
 }
 
 /* replace: change the address without a new step in the browser's history, as filters do */
 function navigate(to, { replace = false } = {}) {
-  if (window.location.hash === "#" + to) return;
-  if (!replace) { window.location.hash = to; return; }
-  history.replaceState(history.state, "", "#" + to);
-  window.dispatchEvent(new HashChangeEvent("hashchange"));
+  const next = addressOf(to), { pathname, search, hash } = window.location;
+  if (next === pathname + search + hash) return;
+  if (replace) history.replaceState(history.state, "", next);
+  else history.pushState(null, "", next);
+  window.dispatchEvent(new PopStateEvent("popstate")); // the browser only says so for Back and Forward
 }
 
+/* A normal link, so it can be copied or opened in a new tab. A plain click changes the page without loading it again. */
 function Link({ to, className, children, onClick, ...rest }) {
-  return (
-    <a href={"#" + to} className={className} onClick={e => { onClick && onClick(e); }} {...rest}>
-      {children}
-    </a>
-  );
+  const go = e => {
+    onClick && onClick(e);
+    if (e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    navigate(to);
+  };
+  return <a href={addressOf(to)} className={className} onClick={go} {...rest}>{children}</a>;
 }
 
 /* ---------- Small hooks ---------- */

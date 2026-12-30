@@ -1,6 +1,6 @@
 /* ------------------------------------------------------------------
-   Words for the story, contact and policy pages. The shop draws them,
-   and the backend puts the same words into /privacy-policy and the other
+   Words for the story, contact, help and policy pages. The shop draws them,
+   and frontend/pages.js puts the same words into /privacy-policy and the other
    addresses, so payment reviewers and search engines can read them.
    Fees, days and contact details come from Settings in the admin panel.
 
@@ -34,6 +34,36 @@ const STORY = {
   ],
   end: "That is the story we like to tell about our name. The advice in it is real, and so are the two founders: Gangadevi and Mohanapriya.",
 };
+
+/* ---------- Help and sizing ---------- */
+
+const SIZE_CHART = [
+  ["XS", 32, 26, 35], ["S", 34, 28, 37], ["M", 36, 30, 39], ["L", 38, 32, 41], ["XL", 40, 34, 43], ["2XL", 42, 36, 45],
+];
+const FIT = [
+  "Body measurements in inches. Measure over light clothing, with the tape snug but not tight.",
+  "Maxi lengths run from the shoulder to the hem. As a guide, 48\" suits someone around 5'0\", 52\" around 5'4\" and 57\" around 5'10\".",
+];
+
+const CARE = [
+  ["Cotton and mulmul", "Hand wash cold with a mild detergent. Wash separately the first two times, as deep colours may bleed a little. Dry in shade, inside out."],
+  ["Linen and kota", "Machine wash on gentle, or by hand. Linen softens with every wash. Iron while slightly damp for a crisp finish."],
+  ["Silk and zari", "Dry clean only. Refold every few months along new lines. Store in a cotton bag, never in plastic."],
+  ["Prints", "Soak in salt water before the first wash to help set the colour. Avoid direct sun while drying."],
+];
+
+const rupees = n => "₹" + Math.round(n).toLocaleString("en-IN");
+/* s: the store's settings */
+const faqs = s => [
+  ["How long does delivery take?", `Orders arrive in ${DELIVERY.standard} across India. Express delivery (${DELIVERY.express}) is available at checkout.`],
+  ["Is shipping free?", `Yes, on every order above ${rupees(s.freeShippingAt)}. Below that it's a flat ${rupees(s.shippingFee)}.`],
+  ["Do you offer cash on delivery?", s.codEnabled ? `Yes, across India${s.codFee ? `, with a small ${rupees(s.codFee)} handling fee` : ""}. UPI, cards and net banking have no extra fee.` : "Not at the moment. You can pay by UPI, card or net banking."],
+  ["What is your return policy?", !s.returnDays ? "We don't accept returns for a change of mind. If something arrives damaged or wrong, we'll replace it or refund you." : `Return any piece within ${s.returnDays} days of delivery, unworn and with its tags, and we'll arrange a free pickup. Open the order in your account, or from the link in your email, and choose "Return pieces". You can return one piece and keep the rest. If something arrives damaged or wrong, we'll replace it or refund you.`],
+  ["Why did only part of my order arrive?", "Pieces from one order sometimes leave in separate parcels. Your order page shows what is in each one, where it is and what is still to come. You never pay extra delivery for this."],
+  ["Can I cancel an order, or only part of it?", "Yes, until we pack it. Open the order and choose to cancel all of it or only some pieces. If you paid online, we refund you the way you paid."],
+  ["What are the feeding-friendly options?", "Many maxis, salwar sets and kurtis also come with concealed zips, either at both sides or down the centre. The price is the same. Choose the one you want on the product page."],
+  ["What if I'm between sizes or lengths?", "Pick the larger size for kurtas and salwar sets and the smaller for co-ords. For maxis, measure from your shoulder to where you'd like the hem to fall. If you're still unsure, write to us."],
+];
 
 /* s: the store's settings. Returns every page as { slug, title, menu, intro, sections } */
 function storePages(s) {
@@ -172,4 +202,4 @@ function storePages(s) {
   ];
 }
 
-if (typeof module !== "undefined") module.exports = { storePages, POLICIES_UPDATED }; // for the backend
+if (typeof module !== "undefined") module.exports = { storePages, faqs, CARE, FIT, SIZE_CHART, DELIVERY, POLICIES_UPDATED }; // for pages.js

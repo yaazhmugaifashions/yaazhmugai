@@ -139,7 +139,7 @@ admin.get("/products.csv", async (req, res) => {
     list.map(p => [p.id, p.name, nameOf(categories, p.category), nameOf(occasions, p.edit), p.hue, p.fabric, p.price, p.mrp ?? "", STATUS[p.status] || p.status,
       p.colors.map(c => c.name).join("; "), p.sizes.join("; "), (p.lengths || []).join("; "), p.feeding ? "Yes" : "No",
       p.variants.reduce((n, v) => n + v.stock, 0), p.variants.filter(v => !v.stock).length, p.images.length,
-      p.tags.includes("new") ? "Yes" : "No", p.tags.includes("bestseller") ? "Yes" : "No", p.tags.includes("combo") ? "Yes" : "No", `${config.siteUrl}/#/product/${p.slug}`, csvDate(p.added)]));
+      p.tags.includes("new") ? "Yes" : "No", p.tags.includes("bestseller") ? "Yes" : "No", p.tags.includes("combo") ? "Yes" : "No", `${config.siteUrl}/product/${p.slug}`, csvDate(p.added)]));
 });
 
 /* One change to many products, in one go: either all of them change or none */

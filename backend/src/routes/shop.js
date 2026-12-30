@@ -32,17 +32,18 @@ const authLimit = limit(20, 15), formLimit = limit(60, 15), payLimit = limit(120
    app.js drops the copy whenever anything is written. */
 let shelf = null, lastGood = null; // lastGood is shown only while the database can't be reached
 export const clearStore = () => { shelf = null; };
-shop.get("/store", async (req, res) => {
+export async function getStore() {
   if (!shelf || shelf.until < Date.now()) {
     const mine = shelf = { until: Date.now() + 30000, data: readStore() };
     mine.data.then(d => { lastGood = d; }, () => { if (shelf === mine) shelf = null; });
   }
-  res.json(await shelf.data.catch(e => {
+  return shelf.data.catch(e => {
     if (!lastGood) throw e;
     console.error("Store not read, showing the last copy:", e.message);
     return lastGood; // checkout still checks prices and stock
-  }));
-});
+  });
+}
+shop.get("/store", async (req, res) => res.json(await getStore()));
 async function readStore() {
   const [settings, categories, occasions, products, coupons] = await Promise.all([
     getSettings(), getCategories(), getOccasions(), getProducts(),

@@ -2,8 +2,9 @@
    Frontend server:  http://localhost:3000
    - Serves this folder: the shop at /, the admin panel at /admin/
    - Compiles the JSX files into /app.js and /admin/app.js (see bundle.js)
-   - Passes /api, /uploads and the policy pages on to the backend (http://localhost:5000),
-     so the browser only ever talks to one address and sign-in just works
+   - Makes the shop's pages with their words already in them (see pages.js)
+   - Passes /api and /uploads on to the backend (http://localhost:5000), so the browser
+     only ever talks to one address and sign-in just works
    Change the ports with PORT and BACKEND_URL.
 ------------------------------------------------------------------- */
 
@@ -14,12 +15,12 @@ const path = require("path");
 const os = require("os");
 const zlib = require("zlib");
 const { bundle, SITES } = require("./bundle");
+const { pageMaker, PAGE_ROUTE } = require("./pages");
 
 const ROOT = __dirname;
-const PAGES = require("./js/policies").storePages({}).map(p => "/" + p.slug); // the backend fills these in
 const PORT = Number(process.env.PORT) || 3000;
 const BACKEND = new URL(process.env.BACKEND_URL || "http://localhost:5000");
-const PRIVATE = ["server.js", "bundle.js", "build.js", "node_modules", "package.json", "package-lock.json"];
+const PRIVATE = ["server.js", "bundle.js", "build.js", "pages.js", "page-function.js", "node_modules", "package.json", "package-lock.json"];
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -74,6 +75,14 @@ function passToBackend(req, res) {
   req.pipe(up);
 }
 
+const shell = () => fs.readFileSync(path.join(ROOT, "index.html"), "utf8"); // read each time, so edits show on refresh
+const pages = new RegExp(PAGE_ROUTE), makePage = pageMaker({ backend: BACKEND.origin, site: `http://localhost:${PORT}`, shell });
+async function sendPage(req, res) {
+  const page = await makePage(req.url);
+  if (page.location) return res.writeHead(page.status, { Location: page.location }).end();
+  res.writeHead(page.status, { "Content-Type": page.type, "Cache-Control": "no-cache" }).end(req.method === "HEAD" ? undefined : page.body);
+}
+
 const server = http.createServer((req, res) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "SAMEORIGIN"); // no other site can show the store inside its own page
@@ -84,9 +93,10 @@ const server = http.createServer((req, res) => {
     urlPath = decodeURIComponent(url.pathname);
   } catch (e) { return plain(res, 400, "Bad request"); }
 
-  if (/^\/(api|uploads)(\/|$)/.test(urlPath) || PAGES.includes(urlPath.replace(/\/$/, ""))) return passToBackend(req, res);
+  if (/^\/(api|uploads)(\/|$)/.test(urlPath)) return passToBackend(req, res);
   if (req.method !== "GET" && req.method !== "HEAD") return plain(res, 405, "Method not allowed");
   if (urlPath.includes("\0")) return plain(res, 400, "Bad request");
+  if (pages.test(url.pathname)) return void sendPage(req, res).catch(e => { console.error(e); plain(res, 500, "Could not make the page"); });
   if (SITES[urlPath]) return void bundle(urlPath).then(b => sendText(req, res, TYPES[".js"], b.code, b.etag), e => { console.error("  " + e.message); plain(res, 500, "Could not build the page"); });
 
   const filePath = path.join(ROOT, urlPath.endsWith("/") ? urlPath + "index.html" : urlPath);

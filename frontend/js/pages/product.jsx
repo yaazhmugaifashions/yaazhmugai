@@ -2,10 +2,6 @@
    Product detail page
 ------------------------------------------------------------------- */
 
-const SIZE_CHART = [
-  ["XS", 32, 26, 35], ["S", 34, 28, 37], ["M", 36, 30, 39], ["L", 38, 32, 41], ["XL", 40, 34, 43], ["2XL", 42, 36, 45],
-];
-
 function SizeGuide({ open, onClose }) {
   useLockScroll(open);
   useEscape(onClose, open);
@@ -187,7 +183,7 @@ function ProductPage({ route }) {
           <Breadcrumbs items={[{ to: "/", label: "Home" }, { to: shopLink({ cat: cat.id }), label: cat.name }, { label: p.name }]} />
           <h1>{p.name}</h1>
           <p className="pdp-code">Product code <b>{p.id}</b></p>
-          {p.reviews > 0 && <a href={"#/product/" + p.slug} onClick={e => { e.preventDefault(); document.getElementById("reviews").scrollIntoView({ behavior: "smooth" }); }} className="pdp-rating"><Stars value={p.rating} count={p.reviews} /> <span className="muted small">Read reviews</span></a>}
+          {p.reviews > 0 && <a href={addressOf("/product/" + p.slug)} onClick={e => { e.preventDefault(); document.getElementById("reviews").scrollIntoView({ behavior: "smooth" }); }} className="pdp-rating"><Stars value={p.rating} count={p.reviews} /> <span className="muted small">Read reviews</span></a>}
           <Price p={p} large />
           <p className="muted small">Inclusive of all taxes · {p.fabric}</p>
           <ComboNote p={p} />

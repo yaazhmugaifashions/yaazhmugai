@@ -376,6 +376,77 @@ test("the policy pages can be read without a script and use the store's settings
   await admin("PUT", "/api/admin/settings", opt.settings);
 });
 
+/* A page as a search engine gets it: no script is run */
+const facts = html => [...html.matchAll(/<script data-page type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(m => JSON.parse(m[1]));
+const productFacts = html => facts(html).find(f => f["@type"] === "Product");
+
+test("a product's own address has its name, price, sizes and facts in the page", async () => {
+  const guest = client(), p = silk(), at = "/product/" + p.slug;
+  const bare = await guest("GET", at);
+  assert.equal(bare.status, 200);
+  assert.match(bare.body, new RegExp(`<h1>${p.name}</h1>`));
+  assert.match(bare.body, /₹6,490/);
+  assert.match(bare.body, /name="robots" content="noindex"/, "a piece with no photo isn't put forward to search engines");
+  assert.equal(productFacts(bare.body), undefined);
+  assert.ok(!(await guest("GET", "/sitemap.xml")).body.includes(at));
+
+  const photo = await sharp({ create: { width: 60, height: 80, channels: 3, background: "#5b1a25" } }).png().toBuffer();
+  const form = new FormData();
+  form.append("photos", new Blob([photo], { type: "image/png" }), "silk.png");
+  const added = await admin("POST", `/api/admin/products/${p.id}/images`, form);
+  assert.ok(added.status < 300, JSON.stringify(added.body));
+  const { status, body } = await guest("GET", at);
+  assert.equal(status, 200);
+  assert.doesNotMatch(body, /noindex|undefined/);
+  assert.match(body, new RegExp(`<title data-page>${p.name} — YaazhMugai</title>`));
+  assert.match(body, new RegExp(`rel="canonical" href="http://localhost:3000${at}"`));
+  assert.match(body, /property="og:image" content="http:\/\/localhost:3000\/uploads\//);
+  const fact = productFacts(body);
+  assert.deepEqual([fact.name, fact.sku, fact.offers.price, fact.offers.priceCurrency, fact.offers.availability], [p.name, p.id, 6490, "INR", "https://schema.org/InStock"]);
+  // a rating only comes from reviews the store has published
+  const reviewed = await query("update reviews set status = 'published' where product_id = $1 returning rating", [p.id]);
+  await guest("POST", "/api/coupons/check", { code: "NONE" }); // any write drops the copy kept in memory
+  assert.equal(productFacts((await guest("GET", at)).body).aggregateRating?.reviewCount, reviewed.length || undefined);
+  await query("update reviews set status = 'pending' where product_id = $1", [p.id]);
+  await guest("POST", "/api/coupons/check", { code: "NONE" });
+  assert.equal(productFacts((await guest("GET", at)).body).aggregateRating, undefined);
+  await query("update reviews set status = 'published' where product_id = $1", [p.id]);
+  assert.ok((await guest("GET", "/sitemap.xml")).body.includes(`<loc>http://localhost:3000${at}</loc>`));
+
+  // sold out in the shop is sold out here too
+  const was = await query("select id, stock from product_variants where product_id = $1", [p.id]);
+  await query("update product_variants set stock = 0 where product_id = $1", [p.id]);
+  await guest("POST", "/api/coupons/check", { code: "NONE" });
+  const gone = (await guest("GET", at)).body;
+  assert.equal(productFacts(gone).offers.availability, "https://schema.org/OutOfStock");
+  assert.match(gone, /<dd>Sold out<\/dd>/);
+  for (const v of was) await query("update product_variants set stock = $1 where id = $2", [v.stock, v.id]);
+  const [image] = await query("delete from product_images where product_id = $1 returning id", [p.id]);
+  assert.ok(image);
+  await guest("POST", "/api/coupons/check", { code: "NONE" });
+});
+
+test("categories and pages have real addresses, and old forms lead to them", async () => {
+  const guest = client(), go = path => fetch(base + path, { redirect: "manual" }).then(r => [r.status, r.headers.get("location")]);
+  const kurtis = (await guest("GET", "/shop/kurtis")).body;
+  assert.match(kurtis, /<h1>Kurtis<\/h1>/);
+  assert.match(kurtis, /<a href="\/product\/dot-dobby-kurti">Dot Dobby Kurti<\/a>: ₹899/);
+  assert.match((await guest("GET", "/shop/kurtis?price=u500&sort=new")).body, /rel="canonical" href="http:\/\/localhost:3000\/shop\/kurtis"/, "filters aren't pages of their own");
+  assert.match((await guest("GET", "/shop/maxi-dresses?feeding=1")).body, /<h1>Feeding maxis<\/h1>/);
+  assert.match((await guest("GET", "/shop?q=%3Cscript%3E")).body, /<h1>“&lt;script&gt;”<\/h1>/);
+  assert.match((await guest("GET", "/help")).body, /<h1>Help and sizing<\/h1>/);
+  assert.deepEqual(await go("/shop?cat=kurtis"), [301, "/shop/kurtis"]);
+  assert.deepEqual(await go("/about/"), [301, "/about"]);
+  assert.deepEqual(await go("/product/" + silk().id), [302, "/product/" + silk().slug]);
+  for (const p of ["/product/nothing", "/shop/nothing", "/shop/kurtis/more", "/about/more"]) assert.equal((await guest("GET", p)).status, 404, p);
+  const robots = (await guest("GET", "/robots.txt")).body;
+  assert.match(robots, /Sitemap: http:\/\/localhost:3000\/sitemap\.xml/);
+  assert.doesNotMatch(robots, /Disallow: \/(api|$)/m, "a search engine that runs the shop needs its products");
+  const map = (await guest("GET", "/sitemap.xml")).body;
+  for (const p of ["/", "/help", "/about", "/refund-policy"]) assert.ok(map.includes(`<loc>http://localhost:3000${p}</loc>`), p);
+  assert.doesNotMatch(map, /cart|checkout|profile|admin/);
+});
+
 test("admin settings, coupons and lists work", async () => {
   const { body: opt } = await admin("GET", "/api/admin/options");
   assert.equal((await admin("PUT", "/api/admin/settings", { ...opt.settings, codFee: 60 })).body.codFee, 60);

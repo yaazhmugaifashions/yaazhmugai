@@ -60,11 +60,11 @@ const startColor = p => Math.max(0, p.colors.findIndex(c => Object.keys(p.stock)
 const startLength = p => !p.lengths ? null : p.lengths.includes('54"') ? '54"' : p.lengths[0];
 
 const slugify = s => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-const formatINR = n => "₹" + Math.round(n).toLocaleString("en-IN");
 
 /* ------------------------------------------------------------------
    Shop filters. Everything a list of pieces can be narrowed by lives in
-   the address (#/shop?cat=…&price=…), so a link can open any view.
+   the address (/shop/kurtis?price=…), so a link can open any view. The
+   categories' own kinds and the addresses themselves are in seo.js.
 ------------------------------------------------------------------- */
 
 const PRICE_BANDS = [
@@ -72,15 +72,6 @@ const PRICE_BANDS = [
   { id: "500-1000", label: "₹500 – ₹1,000", test: p => p.price >= 500 && p.price <= 1000 },
   { id: "1000-2000", label: "₹1,000 – ₹2,000", test: p => p.price > 1000 && p.price <= 2000 },
 ];
-
-/* Ways into a category: shown under it in the menu and on the shop page. Each is a set of filters. */
-const CATEGORY_KINDS = {
-  "maxi-dresses": [
-    { id: "feeding", name: "Feeding maxis", short: "Feeding", query: { feeding: "1" } },
-    { id: "non-feeding", name: "Non-feeding maxis", short: "Non-feeding", query: { feeding: "0" } },
-    { id: "festive", name: "Festive maxis", short: "Festive", query: { edit: "festive" } },
-  ],
-};
 
 const listOf = v => (v ? String(v).split(",").filter(Boolean) : []);
 
@@ -103,21 +94,14 @@ function passes(p, q) {
     && (!q.length || (!!p.lengths && p.lengths.includes(q.length + '"')));
 }
 
-const shopLink = q => {
-  const s = new URLSearchParams(Object.entries(q).filter(([, v]) => v)).toString();
-  return "/shop" + (s ? "?" + s : "");
-};
-
 /* ------------------------------------------------------------------
    The combo offer: any 3 of the pieces tagged "combo". The offer is set
    in the admin panel; while it is off, nothing about it shows.
 ------------------------------------------------------------------- */
-const COMBO_SIZE = 3, COMBO_LINK = "/shop?tag=combo";
+const COMBO_LINK = "/shop?tag=combo";
 const inCombo = p => !!SETTINGS.comboOn && SETTINGS.comboValue > 0 && p.tags.includes("combo");
 const comboPieces = () => PRODUCTS.filter(p => inCombo(p) && !p.gone);
-/* "Any 3 for ₹999" or "10% off any 3" */
-const comboLabel = () => SETTINGS.comboKind === "price" ? `Any ${COMBO_SIZE} for ${formatINR(SETTINGS.comboValue)}`
-  : `${SETTINGS.comboKind === "pct" ? SETTINGS.comboValue + "%" : formatINR(SETTINGS.comboValue)} off any ${COMBO_SIZE}`;
+const comboLabel = () => comboWords(SETTINGS);
 /* The same sums as comboOffer() in the backend. used: how much of the bag is in a set, where a coupon doesn't count. */
 function comboOf(lines) {
   const prices = lines.filter(l => inCombo(l.product)).flatMap(l => Array(l.qty).fill(l.product.price)).sort((a, b) => b - a);
@@ -134,9 +118,6 @@ function comboOf(lines) {
 const kindsOf = cat => (CATEGORY_KINDS[cat.id] || [])
   .map(k => ({ ...k, to: shopLink({ cat: cat.id, ...k.query }) }))
   .filter(k => PRODUCTS.some(p => !p.gone && passes(p, { cat: cat.id, ...k.query })));
-
-/* The kind a query is showing, when it is exactly one of them */
-const kindFor = q => q.cat && (CATEGORY_KINDS[q.cat] || []).find(k => Object.entries(k.query).every(([key, v]) => q[key] === v));
 
 /* A product code such as YM1004, typed in any case */
 const byCode = term => PRODUCTS.find(p => p.id.toLowerCase() === term.trim().toLowerCase());
